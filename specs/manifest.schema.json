@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nas-hub.local/specs/manifest.schema.json",
+  "title": "nas-hub Capability Manifest",
+  "description": "Formal contract for any tool, workflow, hosted micro-service, or existing service adapter managed by nas-hub.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "api_version",
+    "id",
+    "name",
+    "version",
+    "kind",
+    "description",
+    "actions"
+  ],
+  "properties": {
+    "api_version": {
+      "type": "string",
+      "const": "nas-hub/v1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,48}$",
+      "description": "Globally unique kebab-case identifier for the tool."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
+      "description": "SemVer string."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["script", "service", "adapter"],
+      "description": "Execution/hosting category of the capability."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 500,
+      "description": "Concise summary used for both Human UI and Agent catalog discovery."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,30}$"
+      },
+      "uniqueItems": true,
+      "default": []
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "config_schema": {
+      "type": "object",
+      "description": "JSON Schema describing tool-level settings (mark sensitive fields with x-secret: true)."
+    },
+    "healthcheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["none", "http", "command"]
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "interval_seconds": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 86400,
+          "default": 60
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60,
+          "default": 5
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "http" } } },
+          "then": { "required": ["url"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "command" } } },
+          "then": { "required": ["command"] }
+        }
+      ]
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["none", "link", "embed"]
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "enum": ["link", "embed"] } } },
+          "then": { "required": ["url"] }
+        }
+      ]
+    },
+    "emits_events": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9._-]{1,64}$"
+      },
+      "uniqueItems": true,
+      "description": "Optional list of event types this tool may emit."
+    },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Action"
+      }
+    }
+  },
+  "$defs": {
+    "Action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "description", "risk", "execution"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{1,48}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 500
+        },
+        "risk": {
+          "type": "string",
+          "enum": ["read", "write", "confirm"],
+          "description": "Mandatory risk classification enforced by the Policy Engine."
+        },
+        "supports_dry_run": {
+          "type": "boolean",
+          "default": false
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7200,
+          "default": 300
+        },
+        "concurrency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Optional mutex key supporting {{input.<field>}} interpolation."
+        },
+        "concurrency_policy": {
+          "type": "string",
+          "enum": ["queue", "reject"],
+          "default": "queue"
+        },
+        "input_schema": {
+          "type": "object",
+          "description": "JSON Schema for action parameters (also drives Web UI dynamic form)."
+        },
+        "output_schema": {
+          "type": "object",
+          "description": "Optional JSON Schema describing structured output data."
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "input"],
+            "properties": {
+              "title": { "type": "string" },
+              "input": { "type": "object" }
+            }
+          }
+        },
+        "execution": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["command", "http"]
+            },
+            "command": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1
+            },
+            "workdir": {
+              "type": "string",
+              "minLength": 1
+            },
+            "method": {
+              "type": "string",
+              "enum": ["GET", "POST", "PUT", "DELETE"],
+              "default": "POST"
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "type": { "const": "command" } } },
+              "then": { "required": ["command"] }
+            },
+            {
+              "if": { "properties": { "type": { "const": "http" } } },
+              "then": { "required": ["url"] }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,82 @@
+api_version: "nas-hub/v1"
+id: "media-organizer"
+name: "媒体入库整理（独立小工具）"
+version: "0.1.0"
+kind: "service"
+description: "绞杀 MoviePilot 的首个独立媒体小工具：识别下载目录中的影视文件，通过 TMDB 匹配元数据并以硬链接整理入库，完成后发出整理完成事件。"
+tags: ["media", "moviepilot-replacement", "service"]
+enabled: true
+
+config_schema:
+  type: "object"
+  required: ["service_url", "tmdb_api_key"]
+  properties:
+    service_url:
+      type: "string"
+      title: "小工具服务地址"
+      default: "http://media-organizer:8090"
+    tmdb_api_key:
+      type: "string"
+      title: "TMDB API Key"
+      x-secret: true
+
+healthcheck:
+  type: "http"
+  url: "http://media-organizer:8090/health"
+  interval_seconds: 60
+  timeout_seconds: 5
+
+ui:
+  mode: "link"
+  url: "http://nas.local:8090"
+  label: "打开整理记录"
+
+emits_events:
+  - "media.organized"
+
+actions:
+  - id: "organize_path"
+    name: "整理指定目录"
+    description: "识别指定路径下的视频文件并以硬链接方式整理到媒体库（强烈建议先 dry_run 预览目标路径）。"
+    risk: "write"
+    supports_dry_run: true
+    timeout_seconds: 300
+    concurrency_key: "media-organize:{{input.source_path}}"
+    concurrency_policy: "queue"
+    input_schema:
+      type: "object"
+      additionalProperties: false
+      required: ["source_path"]
+      properties:
+        source_path:
+          type: "string"
+          title: "源目录或文件路径"
+        media_type:
+          type: "string"
+          enum: ["auto", "movie", "tv"]
+          default: "auto"
+        link_mode:
+          type: "string"
+          enum: ["hardlink", "symlink"]
+          default: "hardlink"
+    output_schema:
+      type: "object"
+      properties:
+        matched_count:
+          type: "integer"
+        skipped_count:
+          type: "integer"
+        mappings:
+          type: "array"
+          items:
+            type: "object"
+    examples:
+      - title: "干跑预览单目录整理结果"
+        input:
+          source_path: "/media/downloads/example-show"
+          media_type: "tv"
+          link_mode: "hardlink"
+    execution:
+      type: "http"
+      method: "POST"
+      url: "http://media-organizer:8090/actions/organize_path"

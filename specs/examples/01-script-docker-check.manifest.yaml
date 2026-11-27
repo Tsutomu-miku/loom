@@ -1,0 +1,56 @@
+api_version: "nas-hub/v1"
+id: "docker-update-check"
+name: "Docker 镜像更新检查"
+version: "0.1.0"
+kind: "script"
+description: "只读检查 NAS 上已登记容器或 Compose 服务的本地镜像与远端摘要差异，不执行任何变更。"
+tags: ["ops", "docker", "readonly"]
+enabled: true
+
+healthcheck:
+  type: "none"
+
+ui:
+  mode: "none"
+
+actions:
+  - id: "check_updates"
+    name: "检查镜像更新"
+    description: "对比本地容器镜像与远端 Registry Digest，返回可更新服务列表（支持 mock 模式离线测试）。"
+    risk: "read"
+    supports_dry_run: true
+    timeout_seconds: 180
+    concurrency_key: "docker-check:{{input.stack}}"
+    concurrency_policy: "reject"
+    input_schema:
+      type: "object"
+      additionalProperties: false
+      properties:
+        stack:
+          type: "string"
+          title: "Compose 项目或范围"
+          default: "all"
+          description: "填写具体 stack 名称（如 media / music）或 all"
+        include_protected:
+          type: "boolean"
+          title: "包含受保护代理服务"
+          default: false
+    output_schema:
+      type: "object"
+      properties:
+        checked_count:
+          type: "integer"
+        updates_available:
+          type: "integer"
+        items:
+          type: "array"
+          items:
+            type: "object"
+    examples:
+      - title: "检查全部服务"
+        input:
+          stack: "all"
+          include_protected: false
+    execution:
+      type: "command"
+      command: ["./run.sh", "check_updates"]

@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nas-hub.local/specs/action-invocation.schema.json",
+  "title": "nas-hub Action Invocation Protocol",
+  "description": "Request and Result envelopes exchanged between Control Plane and hosted tools.",
+  "$defs": {
+    "InvocationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "tool_id", "action_id", "dry_run", "trigger", "actor", "input"],
+      "properties": {
+        "run_id": { "type": "string", "minLength": 1 },
+        "tool_id": { "type": "string", "minLength": 1 },
+        "action_id": { "type": "string", "minLength": 1 },
+        "dry_run": { "type": "boolean" },
+        "trigger": {
+          "type": "string",
+          "enum": ["human", "agent", "schedule", "event"]
+        },
+        "actor": {
+          "type": "string",
+          "description": "e.g. human:admin, agent:dsh, agent:codex, schedule:<id>, event:<id>"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "input": {
+          "type": "object"
+        }
+      }
+    },
+    "InvocationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "summary"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Concise human- & agent-readable outcome summary."
+        },
+        "data": {
+          "type": "object",
+          "description": "Structured payload matching the action's output_schema."
+        },
+        "warnings": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "rollback": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "available": { "type": "boolean" },
+            "hint": { "type": "string" },
+            "action": { "type": "string" },
+            "input": { "type": "object" }
+          }
+        },
+        "events": {
+          "type": "array",
+          "description": "Optional domain events emitted by this run.",
+          "items": {
+            "type": "object",
+            "required": ["type", "payload"],
+            "properties": {
+              "type": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{1,64}$" },
+              "idempotency_key": { "type": "string" },
+              "payload": { "type": "object" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nas-hub.local/specs/event.schema.json",
+  "title": "nas-hub Internal Event Envelope",
+  "description": "Lightweight event structure used to chain loosely-coupled hosted tools and notifications.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "type", "source", "occurred_at", "correlation_id", "depth", "payload"],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9._-]{1,64}$",
+      "description": "Namespaced event type, e.g. media.download.completed, ops.upgrade.failed."
+    },
+    "source": {
+      "type": "string",
+      "description": "Originating tool or core subsystem, e.g. tool:qb-adapter or core:runner."
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "depth": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "Loop guard incremented on each event-triggered hop."
+    },
+    "idempotency_key": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "payload": {
+      "type": "object"
+    }
+  }
+}

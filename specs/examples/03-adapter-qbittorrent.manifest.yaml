@@ -1,0 +1,85 @@
+api_version: "nas-hub/v1"
+id: "qb-adapter"
+name: "qBittorrent 适配器"
+version: "0.1.0"
+kind: "adapter"
+description: "封装 NAS 上现有 qBittorrent Web API，为人类、媒体小工具与 AI Agent 提供统一的下载状态查询与受控推种能力。"
+tags: ["media", "downloader", "adapter"]
+enabled: true
+
+config_schema:
+  type: "object"
+  required: ["base_url", "username", "password"]
+  properties:
+    base_url:
+      type: "string"
+      title: "qBittorrent API 地址"
+    username:
+      type: "string"
+      title: "用户名"
+    password:
+      type: "string"
+      title: "密码"
+      x-secret: true
+
+healthcheck:
+  type: "command"
+  command: ["./adapter.py", "health"]
+  interval_seconds: 120
+  timeout_seconds: 10
+
+ui:
+  mode: "link"
+  url: "http://nas.local:8989"
+  label: "打开 qBittorrent"
+
+emits_events:
+  - "media.download.completed"
+
+actions:
+  - id: "list_torrents"
+    name: "列出下载任务"
+    description: "按分类或状态筛选当前 qBittorrent 种子列表与进度。"
+    risk: "read"
+    supports_dry_run: true
+    timeout_seconds: 30
+    input_schema:
+      type: "object"
+      additionalProperties: false
+      properties:
+        filter:
+          type: "string"
+          enum: ["all", "downloading", "completed", "seeding", "paused", "errored"]
+          default: "all"
+        category:
+          type: "string"
+          default: ""
+    execution:
+      type: "command"
+      command: ["./adapter.py", "list_torrents"]
+
+  - id: "add_torrent"
+    name: "推送下载任务"
+    description: "向 qBittorrent 添加磁力链接或种子 URL（支持指定分类与保存目录）。"
+    risk: "write"
+    supports_dry_run: true
+    timeout_seconds: 30
+    input_schema:
+      type: "object"
+      additionalProperties: false
+      required: ["url"]
+      properties:
+        url:
+          type: "string"
+          title: "磁力链接或种子 URL"
+        category:
+          type: "string"
+          title: "分类"
+          default: "media"
+        paused:
+          type: "boolean"
+          title: "添加后先暂停"
+          default: false
+    execution:
+      type: "command"
+      command: ["./adapter.py", "add_torrent"]

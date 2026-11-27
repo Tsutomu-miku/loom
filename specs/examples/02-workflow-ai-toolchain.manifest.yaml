@@ -1,0 +1,74 @@
+api_version: "nas-hub/v1"
+id: "ai-toolchain-upgrade"
+name: "AI 工具链受控升级"
+version: "0.1.0"
+kind: "script"
+description: "在目标容器外部构建新版本 debian-runtime（Multica / Codex / DSH），验证空闲与健康检查后切换，失败自动保留/回滚旧镜像。"
+tags: ["ops", "ai-toolchain", "upgrade"]
+enabled: true
+
+config_schema:
+  type: "object"
+  properties:
+    runtime_dir:
+      type: "string"
+      title: "debian-runtime 构建目录"
+    container_name:
+      type: "string"
+      title: "目标容器名"
+      default: "debian-runtime"
+
+healthcheck:
+  type: "none"
+
+ui:
+  mode: "none"
+
+emits_events:
+  - "ops.ai_toolchain.upgraded"
+  - "ops.ai_toolchain.rollback"
+
+actions:
+  - id: "inspect_versions"
+    name: "查看当前版本"
+    description: "只读查看当前运行中的 Multica、Codex、DSH 版本与镜像标签。"
+    risk: "read"
+    supports_dry_run: true
+    timeout_seconds: 30
+    execution:
+      type: "command"
+      command: ["./run.sh", "inspect_versions"]
+
+  - id: "upgrade"
+    name: "构建并切换新版本"
+    description: "按指定版本构建新 tag 镜像（保留旧 tag），等待任务空闲后切换并做三项冒烟检查；构建或校验失败自动中止/回滚。"
+    risk: "confirm"
+    supports_dry_run: true
+    timeout_seconds: 900
+    concurrency_key: "ai-toolchain:global"
+    concurrency_policy: "reject"
+    input_schema:
+      type: "object"
+      additionalProperties: false
+      properties:
+        codex_version:
+          type: "string"
+          title: "目标 Codex 版本"
+        dsh_version:
+          type: "string"
+          title: "目标 DSH 版本"
+        multica_version:
+          type: "string"
+          title: "目标 Multica 版本"
+        wait_for_idle:
+          type: "boolean"
+          title: "切换前等待运行中任务空闲"
+          default: true
+    examples:
+      - title: "预演升级计划（dry_run）"
+        input:
+          codex_version: "0.173.0"
+          wait_for_idle: true
+    execution:
+      type: "command"
+      command: ["./run.sh", "upgrade"]
