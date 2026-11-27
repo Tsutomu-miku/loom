@@ -163,6 +163,7 @@ export class Hub {
         : "queued";
     if (status === "queued") this.ensureAvailable(action, lock);
     const run: Run = {
+      package_revision: revision,
       run_id: invocation.run_id,
       action: request.fqn,
       tool_id: manifest.id,

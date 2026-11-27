@@ -1,0 +1,1453 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nas-hub · Multica / Orca Workbench Prototype</title>
+<style>
+  :root,
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg-canvas: #09090b;
+    --bg-surface: #0e0e11;
+    --bg-elevated: #141418;
+    --bg-input: #111115;
+    --bg-terminal: #070709;
+    --bg-hover: rgba(255, 255, 255, 0.045);
+    --bg-selected: rgba(255, 255, 255, 0.08);
+    --border-subtle: rgba(255, 255, 255, 0.075);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --text-primary: #f4f4f5;
+    --text-secondary: #a1a1aa;
+    --text-muted: #71717a;
+    --btn-primary-bg: #f4f4f5;
+    --btn-primary-fg: #09090b;
+    --btn-primary-hover: #e4e4e7;
+    --accent-focus: #6366f1;
+    --ok-dot: #22c55e; --ok-bg: rgba(34, 197, 94, 0.10); --ok-fg: #4ade80;
+    --warn-dot: #f59e0b; --warn-bg: rgba(245, 158, 11, 0.11); --warn-fg: #fbbf24;
+    --danger-dot: #ef4444; --danger-bg: rgba(239, 68, 68, 0.11); --danger-fg: #f87171;
+    --info-dot: #818cf8; --info-bg: rgba(129, 140, 248, 0.12); --info-fg: #a5b4fc;
+    --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.62);
+  }
+  [data-theme="light"] {
+    color-scheme: light;
+    --bg-canvas: #f7f7f8;
+    --bg-surface: #ffffff;
+    --bg-elevated: #fafafa;
+    --bg-input: #ffffff;
+    --bg-terminal: #111114;
+    --bg-hover: rgba(9, 9, 11, 0.04);
+    --bg-selected: rgba(9, 9, 11, 0.075);
+    --border-subtle: rgba(9, 9, 11, 0.08);
+    --border-strong: rgba(9, 9, 11, 0.15);
+    --text-primary: #09090b;
+    --text-secondary: #52525b;
+    --text-muted: #8a8a93;
+    --btn-primary-bg: #18181b;
+    --btn-primary-fg: #ffffff;
+    --btn-primary-hover: #27272a;
+    --accent-focus: #4f46e5;
+    --ok-dot: #16a34a; --ok-bg: rgba(22, 163, 74, 0.10); --ok-fg: #15803d;
+    --warn-dot: #d97706; --warn-bg: rgba(217, 119, 6, 0.10); --warn-fg: #b45309;
+    --danger-dot: #dc2626; --danger-bg: rgba(220, 38, 38, 0.10); --danger-fg: #b91c1c;
+    --info-dot: #4f46e5; --info-bg: rgba(79, 70, 229, 0.10); --info-fg: #4338ca;
+    --shadow-modal: 0 20px 50px rgba(9, 9, 11, 0.16);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input {
+    font: inherit;
+    color: inherit;
+  }
+  code, pre, .mono {
+    font-family: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .app {
+    display: grid;
+    grid-template-columns: 212px minmax(0, 1fr);
+    height: 640px;
+    min-height: 600px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  @media (max-width: 780px) {
+    .app { grid-template-columns: 1fr; height: auto; }
+    .sidebar { display: none; }
+    .inspector { display: none !important; }
+  }
+
+  /* Left Rail */
+  .sidebar {
+    background: var(--bg-canvas);
+    border-right: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    user-select: none;
+  }
+  .brand {
+    height: 44px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .brand-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: -0.015em;
+  }
+  .logo {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .node-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 2px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border-subtle);
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+  }
+  .dot-ok { background: var(--ok-dot); }
+  .dot-warn { background: var(--warn-dot); }
+  .dot-danger { background: var(--danger-dot); }
+  .dot-info { background: var(--info-dot); }
+  .dot-muted { background: var(--text-muted); }
+
+  .search-trigger {
+    margin: 10px 10px 6px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-size: 12px;
+    transition: border-color .12s, background .12s;
+  }
+  .search-trigger:hover {
+    border-color: var(--border-strong);
+    color: var(--text-secondary);
+  }
+  .kbd {
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    color: var(--text-muted);
+  }
+
+  .nav-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 8px;
+  }
+  .nav-section {
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 10px 8px 4px;
+  }
+  .nav-item {
+    width: 100%;
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    text-align: left;
+    font-size: 12.5px;
+    transition: background .1s, color .1s;
+  }
+  .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .nav-item.active { background: var(--bg-selected); color: var(--text-primary); font-weight: 500; }
+  .nav-item-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .nav-item-main span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .nav-icon {
+    width: 14px;
+    height: 14px;
+    opacity: .78;
+    flex-shrink: 0;
+  }
+  .nav-count {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .nav-count.warn {
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    padding: 0 5px;
+    border-radius: 4px;
+    font-weight: 500;
+  }
+
+  .sidebar-footer {
+    border-top: 1px solid var(--border-subtle);
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .actor-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .avatar {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    background: var(--bg-selected);
+    border: 1px solid var(--border-strong);
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-primary);
+    flex-shrink: 0;
+  }
+  .icon-btn {
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    transition: background .1s, border-color .1s, color .1s;
+  }
+  .icon-btn:hover { background: var(--bg-hover); border-color: var(--border-strong); color: var(--text-primary); }
+
+  /* Right Main Area */
+  .main-shell {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg-surface);
+  }
+  .topbar {
+    height: 44px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .crumb-muted { color: var(--text-muted); }
+  .crumb-sep { color: var(--text-muted); opacity: .5; }
+  .crumb-cur { color: var(--text-primary); font-weight: 500; }
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .btn-primary {
+    height: 28px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background .12s, transform .06s;
+  }
+  .btn-primary:hover { background: var(--btn-primary-hover); }
+  .btn-primary:active { transform: translateY(0.5px); }
+  .btn-primary .kbd {
+    border-color: rgba(128,128,128,0.28);
+    background: transparent;
+    color: inherit;
+    opacity: .72;
+  }
+
+  /* Split Body + Inspector */
+  .workbench {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 254px;
+  }
+  .workbench.no-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .stage-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 18px;
+    min-height: 0;
+  }
+
+  /* Badges */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .pill-ok { background: var(--ok-bg); color: var(--ok-fg); }
+  .pill-warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .pill-danger { background: var(--danger-bg); color: var(--danger-fg); }
+  .pill-info { background: var(--info-bg); color: var(--info-fg); }
+  .pill-neutral { background: var(--bg-elevated); color: var(--text-secondary); border: 1px solid var(--border-subtle); }
+
+  /* Action Header & Schema Bar */
+  .action-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .action-title {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin: 0 0 3px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .action-desc {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  .schema-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    margin-bottom: 14px;
+  }
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .field-label {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .seg {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 6px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-subtle);
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: background .1s, color .1s;
+  }
+  .seg button.active {
+    background: var(--bg-selected);
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    padding: 2px 0;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .track {
+    width: 28px;
+    height: 16px;
+    border-radius: 9999px;
+    background: var(--border-strong);
+    position: relative;
+    transition: background .15s;
+  }
+  .track::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    background: var(--text-primary);
+    transition: transform .15s;
+  }
+  .switch-btn[aria-checked="true"] .track { background: var(--accent-focus); }
+  .switch-btn[aria-checked="true"] .track::after { transform: translateX(12px); background: #fff; }
+
+  /* Inline Hairline KPI Strip */
+  .kpi-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 0 0 10px;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 10px;
+  }
+  .kpi-items {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .kpi {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .kpi-label { font-size: 11.5px; color: var(--text-muted); }
+  .kpi-val {
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+  }
+  .kpi-val.warn { color: var(--warn-fg); }
+
+  /* Linear Data Table */
+  .table-wrap {
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--bg-surface);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  thead th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: var(--bg-elevated);
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    white-space: nowrap;
+  }
+  tbody tr {
+    border-bottom: 1px solid var(--border-subtle);
+    transition: background .08s;
+  }
+  tbody tr:last-child { border-bottom: 0; }
+  tbody tr:hover { background: var(--bg-hover); }
+  tbody td {
+    padding: 8px 12px;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .svc-name { font-weight: 500; color: var(--text-primary); }
+  .img-ref { font-size: 11.5px; color: var(--text-secondary); }
+  .json-pre {
+    margin: 0;
+    padding: 12px 14px;
+    background: var(--bg-terminal);
+    color: #d4d4d8;
+    font-size: 11.5px;
+    line-height: 1.55;
+    overflow-x: auto;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+  }
+
+  /* Bottom Terminal / SSE Drawer */
+  .drawer {
+    background: var(--bg-terminal);
+    color: #d4d4d8;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    height: 136px;
+    flex-shrink: 0;
+    transition: height .16s ease;
+  }
+  .drawer.collapsed { height: 32px; }
+  .drawer-bar {
+    height: 32px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  .drawer-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .drawer-tab {
+    border: 0;
+    background: transparent;
+    color: #71717a;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .drawer-tab.active { background: rgba(255,255,255,0.08); color: #f4f4f5; }
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 12px;
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+  .log-row {
+    display: grid;
+    grid-template-columns: 78px 46px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .log-ts { color: #52525b; }
+  .log-stream-stderr { color: #fbbf24; }
+  .log-stream-stdout { color: #4ade80; }
+  .log-msg { color: #d4d4d8; overflow-wrap: anywhere; }
+
+  /* Right Inspector */
+  .inspector {
+    border-left: 1px solid var(--border-subtle);
+    background: var(--bg-canvas);
+    overflow-y: auto;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .insp-sec {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .insp-sec:last-child { border-bottom: 0; padding-bottom: 0; }
+  .insp-title {
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 0 0 8px;
+  }
+  .kv {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 6px 8px;
+    font-size: 11.5px;
+    align-items: center;
+  }
+  .kv-k { color: var(--text-muted); }
+  .kv-v { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cli-box {
+    background: var(--bg-terminal);
+    color: #d4d4d8;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 8px 9px;
+    font-size: 11px;
+    line-height: 1.5;
+    word-break: break-all;
+    position: relative;
+  }
+
+  /* List rows (Catalog / Runs) */
+  .list-group {
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .list-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    cursor: pointer;
+    transition: background .08s;
+  }
+  .list-row:last-child { border-bottom: 0; }
+  .list-row:hover { background: var(--bg-hover); }
+  .list-row.selected { background: var(--bg-selected); }
+  .list-main { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .list-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; font-size: 11.5px; color: var(--text-muted); }
+
+  /* Approvals Split */
+  .approval-card {
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    overflow: hidden;
+  }
+  .approval-banner {
+    padding: 9px 14px;
+    background: var(--warn-bg);
+    color: var(--warn-fg);
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .approval-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .approval-footer {
+    padding: 10px 14px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    background: var(--bg-surface);
+  }
+  .btn-ghost {
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .btn-ghost:hover { background: var(--bg-hover); }
+
+  /* Command Palette */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(3px);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 72px;
+    z-index: 40;
+  }
+  .modal-backdrop.open { display: flex; }
+  .palette {
+    width: min(500px, calc(100% - 24px));
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    box-shadow: var(--shadow-modal);
+    overflow: hidden;
+  }
+  .palette input {
+    width: 100%;
+    height: 42px;
+    padding: 0 14px;
+    border: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: transparent;
+    outline: none;
+    font-size: 13px;
+  }
+  .palette-list { max-height: 240px; overflow-y: auto; padding: 6px; }
+  .palette-item {
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-size: 12.5px;
+    color: var(--text-primary);
+  }
+  .palette-item:hover { background: var(--bg-selected); }
+  .toast {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    padding: 7px 12px;
+    border-radius: 6px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    font-size: 12px;
+    color: var(--text-primary);
+    box-shadow: var(--shadow-modal);
+    opacity: 0;
+    transform: translateY(6px);
+    pointer-events: none;
+    transition: opacity .15s, transform .15s;
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- Left Rail -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-left">
+        <span class="logo">N</span>
+        <span>nas-hub</span>
+      </div>
+      <span class="node-pill"><span class="dot dot-ok"></span>QNAP</span>
+    </div>
+
+    <button class="search-trigger" id="openPalette" type="button">
+      <span>Search or run…</span>
+      <span class="kbd mono">⌘K</span>
+    </button>
+
+    <div class="nav-scroll">
+      <div class="nav-section">Workspace</div>
+      <button class="nav-item active" data-view="runner" type="button">
+        <span class="nav-item-main">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 4.5 8 2l5.5 2.5v7L8 14l-5.5-2.5v-7Z"/><path d="M2.5 4.5 8 7l5.5-2.5M8 7v7"/></svg>
+          <span>Capabilities</span>
+        </span>
+        <span class="nav-count">4</span>
+      </button>
+      <button class="nav-item" data-view="runs" type="button">
+        <span class="nav-item-main">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2.1 1.2"/></svg>
+          <span>Runs</span>
+        </span>
+        <span class="nav-count" id="runsCount">4</span>
+      </button>
+      <button class="nav-item" data-view="approvals" type="button">
+        <span class="nav-item-main">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.2 13 4.4v3.4c0 3.1-2.1 5.1-5 6-2.9-.9-5-2.9-5-6V4.4L8 2.2Z"/><path d="m6 8.1 1.4 1.4 2.8-2.9"/></svg>
+          <span>Approvals</span>
+        </span>
+        <span class="nav-count warn" id="approvalCount">1</span>
+      </button>
+      <button class="nav-item" data-view="catalog" type="button">
+        <span class="nav-item-main">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>
+          <span>All Tools</span>
+        </span>
+        <span class="nav-count">M0</span>
+      </button>
+
+      <div class="nav-section">Hosted Tools</div>
+      <button class="nav-item" data-tool="docker-update-check" type="button">
+        <span class="nav-item-main"><span class="dot dot-ok"></span><span class="mono" style="font-size:11.5px">docker-update-check</span></span>
+      </button>
+      <button class="nav-item" data-tool="ai-toolchain-upgrade" type="button">
+        <span class="nav-item-main"><span class="dot dot-warn"></span><span class="mono" style="font-size:11.5px">ai-toolchain-upgrade</span></span>
+      </button>
+      <button class="nav-item" data-tool="qb-adapter" type="button">
+        <span class="nav-item-main"><span class="dot dot-muted"></span><span class="mono" style="font-size:11.5px">qb-adapter</span></span>
+      </button>
+      <button class="nav-item" data-tool="media-organizer" type="button">
+        <span class="nav-item-main"><span class="dot dot-muted"></span><span class="mono" style="font-size:11.5px">media-organizer</span></span>
+      </button>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="actor-chip">
+        <span class="avatar">H</span>
+        <span>Human Admin</span>
+      </div>
+      <button class="icon-btn" id="themeBtn" type="button" title="Toggle Dark / Light">☀</button>
+    </div>
+  </aside>
+
+  <!-- Main Shell -->
+  <div class="main-shell">
+    <header class="topbar">
+      <div class="breadcrumb" id="breadcrumb"></div>
+      <div class="topbar-actions">
+        <span class="pill pill-neutral"><span class="dot dot-info"></span>Offline Mock</span>
+        <button class="icon-btn" id="toggleInspector" type="button" title="Toggle Inspector">Inspector</button>
+        <button class="btn-primary" id="runBtn" type="button">
+          <span>Run Action</span>
+          <span class="kbd mono">⌘↵</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="workbench" id="workbench">
+      <div class="stage-col">
+        <main class="stage-scroll" id="stage"></main>
+
+        <!-- Bottom Orca Terminal / SSE Drawer -->
+        <section class="drawer" id="drawer">
+          <div class="drawer-bar">
+            <div class="drawer-left">
+              <span id="drawerStatus" style="display:inline-flex;align-items:center;gap:6px;font-weight:500">
+                <span class="dot dot-ok"></span>EXITED 0
+              </span>
+              <span style="color:#3f3f46">|</span>
+              <button class="drawer-tab active" data-stream="all" type="button">All</button>
+              <button class="drawer-tab" data-stream="stdout" type="button">stdout</button>
+              <button class="drawer-tab" data-stream="stderr" type="button">stderr</button>
+              <span class="mono" style="color:#71717a;font-size:10.5px">Secrets Redacted</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button class="drawer-tab" id="copyLogBtn" type="button">Copy</button>
+              <button class="drawer-tab" id="collapseDrawerBtn" type="button">▾</button>
+            </div>
+          </div>
+          <div class="drawer-body mono" id="logBody"></div>
+        </section>
+      </div>
+
+      <!-- Right Inspector -->
+      <aside class="inspector" id="inspector"></aside>
+    </div>
+  </div>
+</div>
+
+<!-- ⌘K Command Palette -->
+<div class="modal-backdrop" id="paletteBackdrop">
+  <div class="palette" role="dialog" aria-label="Command Palette">
+    <input id="paletteInput" type="text" placeholder="Type a command or jump to tool… (Esc to close)" autocomplete="off">
+    <div class="palette-list" id="paletteList"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const MOCK_STACKS = {
+    all: {
+      checked: 2, updates: 1, protected: 1, duration: "142ms",
+      runId: "run_b5e84fc8-cd9e-4680-b560-1f508b91330e",
+      items: [
+        { service: "jellyfin", stack: "media", image: "jellyfin/jellyfin:latest", digest: "sha256:9f2a…c81e → 4b7d…10a2", status: "update_available" },
+        { service: "movies", stack: "media", image: "example/movies:1", digest: "sha256:3c81…92bf", status: "up_to_date" },
+        { service: "mihomo", stack: "network", image: "example/mihomo:1", digest: "protected_services rule", status: "protected" }
+      ],
+      logs: [
+        { ts: "17:50:44.018", stream: "stderr", msg: "Checking image updates (offline mock, stack=all)" },
+        { ts: "17:50:44.084", stream: "stdout", msg: "media/jellyfin: remote digest differs -> update_available" },
+        { ts: "17:50:44.112", stream: "stdout", msg: "media/movies: local digest matches remote -> up_to_date" },
+        { ts: "17:50:44.142", stream: "stderr", msg: "network/mihomo: skipped by protected_services guard" }
+      ]
+    },
+    media: {
+      checked: 2, updates: 1, protected: 0, duration: "98ms",
+      runId: "run_1d23e5aa-d2eb-405c-b91f-ec62742e0b39",
+      items: [
+        { service: "jellyfin", stack: "media", image: "jellyfin/jellyfin:latest", digest: "sha256:9f2a…c81e → 4b7d…10a2", status: "update_available" },
+        { service: "movies", stack: "media", image: "example/movies:1", digest: "sha256:3c81…92bf", status: "up_to_date" }
+      ],
+      logs: [
+        { ts: "17:50:44.042", stream: "stderr", msg: "Checking image updates (offline mock, stack=media)" },
+        { ts: "17:50:44.101", stream: "stdout", msg: "media/jellyfin: update_available · media/movies: up_to_date" }
+      ]
+    },
+    network: {
+      checked: 0, updates: 0, protected: 1, duration: "34ms",
+      runId: "run_5d6b0412-26f4-49af-a34b-e30cc28c637a",
+      items: [
+        { service: "mihomo", stack: "network", image: "example/mihomo:1", digest: "protected_services rule", status: "protected" }
+      ],
+      logs: [
+        { ts: "17:50:44.133", stream: "stderr", msg: "Checking image updates (offline mock, stack=network)" },
+        { ts: "17:50:44.167", stream: "stderr", msg: "network/mihomo: skipped by protected_services guard" }
+      ]
+    }
+  };
+
+  const TOOLS = [
+    { id: "docker-update-check", name: "Docker 镜像更新检查", kind: "script", version: "0.1.0", status: "loaded", risk: "read", tags: ["ops", "docker", "readonly"], fqn: "docker-update-check.check_updates", desc: "只读检查 NAS 上已登记 Compose 服务的本地镜像与远端摘要差异，自动跳过受保护代理服务。" },
+    { id: "ai-toolchain-upgrade", name: "AI 工具链受控升级", kind: "script", version: "0.1.0", status: "loaded", risk: "confirm", tags: ["ops", "ai", "toolchain"], fqn: "ai-toolchain-upgrade.upgrade", desc: "容器外构建 debian-runtime 新版本镜像并冒烟验证，支持空闲切换与一键回滚。" },
+    { id: "qb-adapter", name: "qBittorrent 适配器", kind: "adapter", version: "0.1.0", status: "disabled", risk: "write", tags: ["media", "download"], fqn: "qb-adapter.list_torrents", desc: "纳管现有 qBittorrent 容器，向控制面与 Agent 暴露统一任务状态与完成事件（M3）。" },
+    { id: "media-organizer", name: "独立媒体整理服务", kind: "service", version: "0.1.0", status: "disabled", risk: "write", tags: ["media", "strangler"], fqn: "media-organizer.organize", desc: "独立硬链与刮削服务，替代 MoviePilot 单体整理模块（M3）。" }
+  ];
+
+  const state = {
+    view: "runner",
+    stack: "all",
+    includeProtected: false,
+    dryRun: true,
+    outputMode: "table",
+    statusFilter: "all",
+    streamFilter: "all",
+    inspectorOpen: true,
+    drawerCollapsed: false,
+    activeRunId: MOCK_STACKS.all.runId,
+    runs: [
+      { id: MOCK_STACKS.all.runId, fqn: "docker-update-check.check_updates", actor: "Human Admin", mode: "dry_run", status: "succeeded", duration: "142ms", time: "2m ago", stack: "all", logs: MOCK_STACKS.all.logs },
+      { id: MOCK_STACKS.media.runId, fqn: "docker-update-check.check_updates", actor: "agent:codex", mode: "dry_run", status: "succeeded", duration: "98ms", time: "5m ago", stack: "media", logs: MOCK_STACKS.media.logs },
+      { id: "run_9a04e21c-72a1-4b90-8c11-77a9e0410b22", fqn: "ai-toolchain-upgrade.upgrade", actor: "agent:codex", mode: "live", status: "pending_approval", duration: "—", time: "just now", stack: null, logs: [{ ts: "17:52:10.004", stream: "stderr", msg: "Intercepted risk=confirm action from agent:codex -> pending_approval" }] },
+      { id: MOCK_STACKS.network.runId, fqn: "docker-update-check.check_updates", actor: "Human Admin", mode: "dry_run", status: "succeeded", duration: "34ms", time: "8m ago", stack: "network", logs: MOCK_STACKS.network.logs }
+    ],
+    approvals: [
+      {
+        runId: "run_9a04e21c-72a1-4b90-8c11-77a9e0410b22",
+        fqn: "ai-toolchain-upgrade.upgrade",
+        actor: "agent:codex",
+        risk: "confirm",
+        createdAt: "2026-11-28 01:52:10",
+        reason: "升级 debian-runtime 至 codex 0.173.0 + dsh 0.2.3，保留旧镜像标签用于回滚。",
+        revision: "sha256:8f41c09e2b7a…319d",
+        input: { target_tag: "2026.11.28-rc1", codex_version: "0.173.0", wait_idle: true, keep_previous_tag: true }
+      }
+    ]
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const toast = (msg) => {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), 1900);
+  };
+
+  const statusPill = (s) => {
+    const map = {
+      update_available: ["pill-warn", "dot-warn", "Update Available"],
+      up_to_date: ["pill-ok", "dot-ok", "Up to Date"],
+      protected: ["pill-info", "dot-info", "Protected · Skipped"],
+      succeeded: ["pill-ok", "dot-ok", "Succeeded"],
+      pending_approval: ["pill-warn", "dot-warn", "Pending Approval"],
+      rejected: ["pill-danger", "dot-danger", "Rejected"],
+      running: ["pill-info", "dot-info", "Running"]
+    };
+    const [cls, dot, label] = map[s] || ["pill-neutral", "dot-muted", s];
+    return `<span class="pill ${cls}"><span class="dot ${dot}"></span>${label}</span>`;
+  };
+
+  function getActiveRun() {
+    return state.runs.find((r) => r.id === state.activeRunId) || state.runs[0];
+  }
+
+  function renderNav() {
+    document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === state.view);
+    });
+    $("runsCount").textContent = state.runs.length;
+    const ac = $("approvalCount");
+    ac.textContent = state.approvals.length;
+    ac.className = state.approvals.length ? "nav-count warn" : "nav-count";
+  }
+
+  function renderBreadcrumb() {
+    const titles = {
+      runner: `<span class="crumb-muted">Capabilities</span><span class="crumb-sep">/</span><span class="crumb-muted mono">docker-update-check</span><span class="crumb-sep">/</span><span class="crumb-cur mono">check_updates</span>`,
+      runs: `<span class="crumb-muted">Workspace</span><span class="crumb-sep">/</span><span class="crumb-cur">Runs</span>`,
+      approvals: `<span class="crumb-muted">Workspace</span><span class="crumb-sep">/</span><span class="crumb-cur">Approvals Queue</span>`,
+      catalog: `<span class="crumb-muted">Workspace</span><span class="crumb-sep">/</span><span class="crumb-cur">All Capabilities</span>`
+    };
+    $("breadcrumb").innerHTML = titles[state.view];
+    $("runBtn").style.display = state.view === "runner" ? "inline-flex" : "none";
+  }
+
+  function renderRunner() {
+    const data = MOCK_STACKS[state.stack];
+    const items = data.items.filter((i) => state.statusFilter === "all" || i.status === state.statusFilter);
+    const jsonOut = JSON.stringify({
+      checked_count: data.checked,
+      updates_available: data.updates,
+      protected_skipped: data.protected,
+      items: data.items
+    }, null, 2);
+
+    $("stage").innerHTML = `
+      <div class="action-head">
+        <div>
+          <h1 class="action-title">
+            <span>检查镜像更新</span>
+            <span class="pill pill-ok"><span class="dot dot-ok"></span>read</span>
+            <span class="pill pill-neutral mono">v0.1.0</span>
+          </h1>
+          <p class="action-desc">对比本地容器镜像与远端 Registry Digest，返回可更新服务列表；默认自动跳过 <code class="mono">mihomo</code> 等受保护代理服务。</p>
+        </div>
+      </div>
+
+      <div class="schema-bar">
+        <div class="field">
+          <span class="field-label">stack</span>
+          <div class="seg" role="group" aria-label="Compose stack">
+            ${["all", "media", "network"].map((s) => `<button type="button" data-stack="${s}" class="${state.stack === s ? "active" : ""}">${s === "all" ? "all (全部)" : s}</button>`).join("")}
+          </div>
+        </div>
+        <div class="field">
+          <button class="switch-btn" id="swProtected" role="switch" aria-checked="${state.includeProtected}" type="button">
+            <span class="track"></span>
+            <span>include_protected</span>
+          </button>
+        </div>
+        <div class="field">
+          <button class="switch-btn" id="swDryRun" role="switch" aria-checked="${state.dryRun}" type="button">
+            <span class="track"></span>
+            <span>dry_run</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-items">
+          <div class="kpi"><span class="kpi-label">Checked</span><span class="kpi-val">${data.checked}</span></div>
+          <div class="kpi"><span class="kpi-label">Updates</span><span class="kpi-val ${data.updates ? "warn" : ""}">${data.updates}</span></div>
+          <div class="kpi"><span class="kpi-label">Protected</span><span class="kpi-val">${data.protected}</span></div>
+          <div class="kpi"><span class="kpi-label">Duration</span><span class="kpi-val mono" style="font-size:12.5px">${data.duration}</span></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="seg">
+            ${[["all","All"],["update_available","Updates"],["protected","Protected"]].map(([k,l]) => `<button type="button" data-sfilter="${k}" class="${state.statusFilter===k?"active":""}">${l}</button>`).join("")}
+          </div>
+          <div class="seg">
+            <button type="button" data-omode="table" class="${state.outputMode==="table"?"active":""}">Table</button>
+            <button type="button" data-omode="json" class="${state.outputMode==="json"?"active":""}">JSON</button>
+          </div>
+        </div>
+      </div>
+
+      ${state.outputMode === "table" ? `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Service</th><th>Stack</th><th>Image</th><th>Digest / Policy</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              ${items.length ? items.map((item) => `
+                <tr>
+                  <td class="svc-name">${item.service}</td>
+                  <td><span class="pill pill-neutral mono">${item.stack}</span></td>
+                  <td class="mono img-ref">${item.image}</td>
+                  <td class="mono" style="font-size:11px;color:var(--text-muted)">${item.digest}</td>
+                  <td>${statusPill(item.status)}</td>
+                </tr>
+              `).join("") : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:20px">No services match current filter</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      ` : `<pre class="json-pre mono">${jsonOut}</pre>`}
+    `;
+
+    document.querySelectorAll("[data-stack]").forEach((b) => b.onclick = () => {
+      state.stack = b.dataset.stack;
+      state.activeRunId = MOCK_STACKS[state.stack].runId;
+      renderAll();
+    });
+    document.querySelectorAll("[data-sfilter]").forEach((b) => b.onclick = () => {
+      state.statusFilter = b.dataset.sfilter;
+      renderRunner();
+    });
+    document.querySelectorAll("[data-omode]").forEach((b) => b.onclick = () => {
+      state.outputMode = b.dataset.omode;
+      renderRunner();
+    });
+    $("swProtected").onclick = () => { state.includeProtected = !state.includeProtected; renderAll(); };
+    $("swDryRun").onclick = () => { state.dryRun = !state.dryRun; renderAll(); };
+  }
+
+  function renderRuns() {
+    $("stage").innerHTML = `
+      <div class="action-head">
+        <div>
+          <h1 class="action-title">运行历史</h1>
+          <p class="action-desc">人类管理员、AI Agent（Codex / DSH）与定时调度的全部执行记录，点击任意行在右侧与底部终端回放日志。</p>
+        </div>
+      </div>
+      <div class="list-group">
+        ${state.runs.map((r) => `
+          <div class="list-row ${r.id === state.activeRunId ? "selected" : ""}" data-run="${r.id}">
+            <div class="list-main">
+              ${statusPill(r.status)}
+              <span class="mono" style="font-weight:500">${r.fqn}</span>
+              <span class="mono" style="font-size:11px;color:var(--text-muted)">${r.id.slice(0, 12)}</span>
+            </div>
+            <div class="list-meta">
+              <span class="pill pill-neutral">${r.actor}</span>
+              ${r.mode === "dry_run" ? `<span class="pill pill-info mono">dry_run</span>` : ""}
+              <span class="mono">${r.duration}</span>
+              <span>${r.time}</span>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    document.querySelectorAll("[data-run]").forEach((row) => row.onclick = () => {
+      state.activeRunId = row.dataset.run;
+      renderRuns();
+      renderInspector();
+      renderDrawer();
+    });
+  }
+
+  function renderApprovals() {
+    if (!state.approvals.length) {
+      $("stage").innerHTML = `
+        <div style="text-align:center;padding:64px 20px;color:var(--text-muted)">
+          <div style="font-size:14px;color:var(--text-primary);font-weight:500;margin-bottom:4px">审批队列已清空</div>
+          <div style="font-size:12px">当 Agent 调用 <code class="mono">risk: confirm</code> 动作时，请求会自动拦截并出现在这里。</div>
+        </div>
+      `;
+      return;
+    }
+    const req = state.approvals[0];
+    $("stage").innerHTML = `
+      <div class="action-head">
+        <div>
+          <h1 class="action-title">审批队列 <span class="pill pill-warn">${state.approvals.length} Pending</span></h1>
+          <p class="action-desc">遵循默认安全原则：Agent 发起的 <code class="mono">confirm</code> 变更操作需由管理员核对参数与包摘要后放行。</p>
+        </div>
+      </div>
+      <div class="approval-card">
+        <div class="approval-banner">
+          <span>等待人工确认 · <code class="mono">${req.fqn}</code></span>
+          <span class="pill pill-danger"><span class="dot dot-danger"></span>confirm</span>
+        </div>
+        <div class="approval-body">
+          <div class="kv" style="grid-template-columns:108px minmax(0,1fr)">
+            <span class="kv-k">Requested by</span><span class="kv-v mono">${req.actor}</span>
+            <span class="kv-k">Run ID</span><span class="kv-v mono">${req.runId}</span>
+            <span class="kv-k">Package Rev</span><span class="kv-v mono">${req.revision}</span>
+            <span class="kv-k">Reason</span><span class="kv-v" style="white-space:normal">${req.reason}</span>
+          </div>
+          <div>
+            <div class="insp-title" style="margin-bottom:6px">Input Payload</div>
+            <pre class="json-pre mono">${JSON.stringify(req.input, null, 2)}</pre>
+          </div>
+        </div>
+        <div class="approval-footer">
+          <button class="btn-ghost" id="rejectBtn" type="button">Reject</button>
+          <button class="btn-primary" id="approveBtn" type="button">Approve &amp; Execute</button>
+        </div>
+      </div>
+    `;
+    $("rejectBtn").onclick = () => {
+      const target = state.runs.find((r) => r.id === req.runId);
+      if (target) {
+        target.status = "rejected";
+        target.logs.push({ ts: nowTs(), stream: "stderr", msg: "Rejected by Human Admin." });
+      }
+      state.approvals.shift();
+      toast("已拒绝该审批请求");
+      renderAll();
+    };
+    $("approveBtn").onclick = () => {
+      const target = state.runs.find((r) => r.id === req.runId);
+      if (target) {
+        target.status = "succeeded";
+        target.duration = "4.8s";
+        target.logs.push({ ts: nowTs(), stream: "stdout", msg: "Approved by Human Admin -> building debian-runtime:2026.11.28-rc1 (simulated)" });
+        target.logs.push({ ts: nowTs(), stream: "stdout", msg: "Smoke test passed (codex 0.173.0 / dsh 0.2.3). Previous tag preserved." });
+        state.activeRunId = target.id;
+      }
+      state.approvals.shift();
+      state.view = "runs";
+      toast("已批准执行并记录日志");
+      renderAll();
+    };
+  }
+
+  function renderCatalog() {
+    $("stage").innerHTML = `
+      <div class="action-head">
+        <div>
+          <h1 class="action-title">能力目录</h1>
+          <p class="action-desc">目录即工具：控制面自动扫描 <code class="mono">tools/*/manifest.yaml</code>，统一面向 Web 控制台、CLI 与 MCP 暴露。</p>
+        </div>
+      </div>
+      <div class="list-group">
+        ${TOOLS.map((t) => `
+          <div class="list-row" data-open-tool="${t.id}">
+            <div class="list-main">
+              <span class="dot ${t.status === "loaded" ? "dot-ok" : "dot-muted"}"></span>
+              <div>
+                <div style="font-weight:500">${t.name} <span class="mono" style="font-size:11px;color:var(--text-muted);margin-left:6px">${t.id}</span></div>
+                <div style="font-size:11.5px;color:var(--text-secondary)">${t.desc}</div>
+              </div>
+            </div>
+            <div class="list-meta">
+              <span class="pill pill-neutral mono">${t.kind}</span>
+              <span class="pill ${t.risk === "read" ? "pill-ok" : t.risk === "confirm" ? "pill-danger" : "pill-warn"}">${t.risk}</span>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    document.querySelectorAll("[data-open-tool]").forEach((row) => row.onclick = () => {
+      state.view = "runner";
+      toast(`已打开 ${row.dataset.openTool}`);
+      renderAll();
+    });
+  }
+
+  function renderInspector() {
+    const run = getActiveRun();
+    const cli = `nas-hub run docker-update-check.check_updates --input '${JSON.stringify({ stack: state.stack, include_protected: state.includeProtected })}'${state.dryRun ? " --dry-run" : ""}`;
+    $("inspector").innerHTML = `
+      <div class="insp-sec">
+        <h3 class="insp-title">Run Metadata</h3>
+        <div class="kv">
+          <span class="kv-k">Status</span><span class="kv-v">${statusPill(run.status)}</span>
+          <span class="kv-k">Run ID</span><span class="kv-v mono" title="${run.id}">${run.id.slice(0, 14)}…</span>
+          <span class="kv-k">Actor</span><span class="kv-v">${run.actor}</span>
+          <span class="kv-k">Mode</span><span class="kv-v mono">${run.mode}</span>
+          <span class="kv-k">Duration</span><span class="kv-v mono">${run.duration}</span>
+        </div>
+      </div>
+      <div class="insp-sec">
+        <h3 class="insp-title">Action Contract</h3>
+        <div class="kv">
+          <span class="kv-k">FQN</span><span class="kv-v mono">${run.fqn}</span>
+          <span class="kv-k">Risk</span><span class="kv-v"><span class="pill ${run.fqn.includes("upgrade") ? "pill-danger" : "pill-ok"}">${run.fqn.includes("upgrade") ? "confirm" : "read"}</span></span>
+          <span class="kv-k">Timeout</span><span class="kv-v mono">180s</span>
+          <span class="kv-k">Lock</span><span class="kv-v mono">docker-check:${state.stack}</span>
+        </div>
+      </div>
+      <div class="insp-sec">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <h3 class="insp-title" style="margin:0">CLI / MCP Parity</h3>
+          <button class="icon-btn" id="copyCliBtn" type="button" style="height:22px;font-size:10.5px">Copy</button>
+        </div>
+        <div class="cli-box mono">${cli}</div>
+      </div>
+    `;
+    $("copyCliBtn").onclick = () => {
+      navigator.clipboard?.writeText(cli).catch(() => {});
+      toast("已复制 CLI 调用命令");
+    };
+  }
+
+  function renderDrawer() {
+    const run = getActiveRun();
+    const filtered = run.logs.filter((l) => state.streamFilter === "all" || l.stream === state.streamFilter);
+    const statusMap = {
+      succeeded: `<span class="dot dot-ok"></span>EXITED 0`,
+      running: `<span class="dot dot-info"></span>STREAMING`,
+      pending_approval: `<span class="dot dot-warn"></span>PENDING APPROVAL`,
+      rejected: `<span class="dot dot-danger"></span>REJECTED`
+    };
+    $("drawerStatus").innerHTML = statusMap[run.status] || run.status;
+    $("logBody").innerHTML = filtered.map((l) => `
+      <div class="log-row">
+        <span class="log-ts">${l.ts}</span>
+        <span class="log-stream-${l.stream}">${l.stream}</span>
+        <span class="log-msg">${l.msg}</span>
+      </div>
+    `).join("");
+  }
+
+  function nowTs() {
+    const d = new Date();
+    return d.toTimeString().slice(0, 8) + "." + String(d.getMilliseconds()).padStart(3, "0");
+  }
+
+  function triggerRun() {
+    const id = "run_" + Math.random().toString(16).slice(2, 10) + "-" + Date.now().toString(16).slice(-4);
+    const newRun = {
+      id,
+      fqn: "docker-update-check.check_updates",
+      actor: "Human Admin",
+      mode: state.dryRun ? "dry_run" : "live",
+      status: "running",
+      duration: "…",
+      time: "just now",
+      stack: state.stack,
+      logs: [{ ts: nowTs(), stream: "stderr", msg: `Invoking docker-update-check.check_updates (stack=${state.stack}, dry_run=${state.dryRun})` }]
+    };
+    state.runs.unshift(newRun);
+    state.activeRunId = id;
+    renderAll();
+    setTimeout(() => {
+      newRun.status = "succeeded";
+      newRun.duration = MOCK_STACKS[state.stack].duration;
+      newRun.logs.push({ ts: nowTs(), stream: "stdout", msg: `Completed: checked=${MOCK_STACKS[state.stack].checked}, updates=${MOCK_STACKS[state.stack].updates}, protected=${MOCK_STACKS[state.stack].protected}` });
+      renderAll();
+      toast("执行完成 · SSE 日志已归档");
+    }, 450);
+  }
+
+  function renderAll() {
+    renderNav();
+    renderBreadcrumb();
+    if (state.view === "runner") renderRunner();
+    else if (state.view === "runs") renderRuns();
+    else if (state.view === "approvals") renderApprovals();
+    else renderCatalog();
+    renderInspector();
+    renderDrawer();
+    $("workbench").classList.toggle("no-inspector", !state.inspectorOpen);
+    $("inspector").style.display = state.inspectorOpen ? "flex" : "none";
+  }
+
+  // Event wiring
+  document.querySelectorAll(".nav-item[data-view]").forEach((btn) => btn.onclick = () => {
+    state.view = btn.dataset.view;
+    renderAll();
+  });
+  document.querySelectorAll(".nav-item[data-tool]").forEach((btn) => btn.onclick = () => {
+    state.view = btn.dataset.tool === "ai-toolchain-upgrade" && state.approvals.length ? "approvals" : "runner";
+    toast(`切换至 ${btn.dataset.tool}`);
+    renderAll();
+  });
+  document.querySelectorAll(".drawer-tab[data-stream]").forEach((btn) => btn.onclick = () => {
+    state.streamFilter = btn.dataset.stream;
+    document.querySelectorAll(".drawer-tab[data-stream]").forEach((b) => b.classList.toggle("active", b === btn));
+    renderDrawer();
+  });
+  $("collapseDrawerBtn").onclick = () => {
+    state.drawerCollapsed = !state.drawerCollapsed;
+    $("drawer").classList.toggle("collapsed", state.drawerCollapsed);
+    $("collapseDrawerBtn").textContent = state.drawerCollapsed ? "▴" : "▾";
+  };
+  $("copyLogBtn").onclick = () => {
+    const text = getActiveRun().logs.map((l) => `${l.ts} ${l.stream} ${l.msg}`).join("\n");
+    navigator.clipboard?.writeText(text).catch(() => {});
+    toast("已复制执行日志");
+  };
+  $("toggleInspector").onclick = () => { state.inspectorOpen = !state.inspectorOpen; renderAll(); };
+  $("runBtn").onclick = triggerRun;
+  $("themeBtn").onclick = () => {
+    const html = document.documentElement;
+    const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    html.setAttribute("data-theme", next);
+    $("themeBtn").textContent = next === "dark" ? "☀" : "☾";
+  };
+
+  // Command Palette
+  const commands = [
+    { label: "Run docker-update-check.check_updates", hint: "Action", fn: () => { state.view = "runner"; triggerRun(); } },
+    { label: "Open Approvals Queue", hint: "View", fn: () => { state.view = "approvals"; renderAll(); } },
+    { label: "Open Runs History", hint: "View", fn: () => { state.view = "runs"; renderAll(); } },
+    { label: "Open All Capabilities", hint: "View", fn: () => { state.view = "catalog"; renderAll(); } },
+    { label: "Toggle Dark / Light Theme", hint: "Theme", fn: () => $("themeBtn").click() }
+  ];
+  const openPalette = () => {
+    $("paletteBackdrop").classList.add("open");
+    $("paletteInput").value = "";
+    renderPalette("");
+    $("paletteInput").focus();
+  };
+  const closePalette = () => $("paletteBackdrop").classList.remove("open");
+  const renderPalette = (q) => {
+    const list = commands.filter((c) => c.label.toLowerCase().includes(q.toLowerCase()));
+    $("paletteList").innerHTML = list.map((c, idx) => `
+      <button class="palette-item" data-cmd="${idx}" type="button">
+        <span>${c.label}</span>
+        <span class="kbd">${c.hint}</span>
+      </button>
+    `).join("");
+    document.querySelectorAll("[data-cmd]").forEach((el) => el.onclick = () => {
+      closePalette();
+      list[Number(el.dataset.cmd)].fn();
+    });
+  };
+  $("openPalette").onclick = openPalette;
+  $("paletteBackdrop").onclick = (e) => { if (e.target === $("paletteBackdrop")) closePalette(); };
+  $("paletteInput").oninput = (e) => renderPalette(e.target.value);
+  window.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); }
+    else if (e.key === "Escape") closePalette();
+    else if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && state.view === "runner") { e.preventDefault(); triggerRun(); }
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

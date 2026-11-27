@@ -37,7 +37,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 
 控制面默认监听 `127.0.0.1:3080`，数据保存在 `data/`。MCP 客户端可将 `node /path/to/nas-hub/control-plane/dist/cli.js mcp` 配为 stdio 服务，并在该进程设置 `NASHUB_API_URL` 与 `NASHUB_TOKEN`。MCP 与 CLI 共用 HTTP 鉴权、审批和运行记录。参见[配置与接口](control-plane/README.md)及 [Docker 镜像只读检查](tools/docker-update-check/README.md)。
 
-本地验证命令为 `pnpm typecheck`、`pnpm lint` 和 `pnpm test`。M0 的 Web 目录预留给 M1 控制台。
+本地验证命令为 `pnpm typecheck`、`pnpm lint` 和 `pnpm test`。Web 控制台与 API 共用端口。打开该地址的根路径，使用管理员 Token 登录。
 
 ---
 

@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { createServer } from "../dist/api.js";
+
+test("serves the SPA and assets from one origin, preserving API and health routes", async (context) => {
+  const dir = await mkdtemp(join(tmpdir(), "nas-hub-web-test-"));
+  const web = join(dir, "web");
+  const tools = join(dir, "tools");
+  await mkdir(join(web, "assets"), { recursive: true });
+  await mkdir(tools);
+  await writeFile(
+    join(web, "index.html"),
+    "<!doctype html><title>nas-hub console</title>",
+  );
+  await writeFile(join(web, "assets", "app.js"), "console.log('ready');");
+  const admin = "fixture_web_admin_0123456789";
+  const agent = "fixture_web_agent_0123456789";
+  const app = createServer({
+    data: join(dir, "state"),
+    tools,
+    mock: true,
+    web,
+    toolConfig: {},
+    identities: [
+      { token: admin, identity: { role: "human_admin", actor: "human:admin" } },
+      { token: agent, identity: { role: "agent", actor: "agent:test" } },
+    ],
+  });
+  context.after(async () => {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  for (const url of [
+    "/",
+    "/capabilities/docker-update-check",
+    "/runs",
+    "/approvals",
+  ]) {
+    const response = await app.inject(url);
+    assert.equal(response.statusCode, 200, url);
+    assert.match(response.headers["content-type"], /text\/html/);
+    assert.match(
+      response.headers["content-security-policy"],
+      /frame-ancestors 'none'/,
+    );
+    assert.match(response.body, /nas-hub console/);
+  }
+  assert.match((await app.inject("/assets/app.js")).body, /console.log/);
+  for (const url of [
+    "/api",
+    "/api/v1/unknown",
+    "/health/subpath",
+    "/assets/not-a-file.js",
+  ]) {
+    const response = await app.inject(url);
+    assert.equal(response.statusCode, 404);
+    assert.deepEqual(response.json(), { error: "Route not found" });
+  }
+  assert.deepEqual((await app.inject("/health")).json(), { ok: true });
+  assert.equal((await app.inject("/api/v1/catalog")).statusCode, 401);
+  for (const [token, role] of [
+    [admin, "human_admin"],
+    [agent, "agent"],
+  ]) {
+    const response = await app.inject({
+      url: "/api/v1/catalog",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.json(), []);
+    assert.equal(response.headers["x-nashub-role"], role);
+    assert.equal(response.headers["x-nashub-mode"], "mock");
+    assert.equal(response.headers["cache-control"], "no-store");
+  }
+});

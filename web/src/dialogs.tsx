@@ -1,0 +1,164 @@
+import { Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { JsonView } from "./panels";
+
+export interface Command {
+  label: string;
+  kind: string;
+  execute: () => void;
+}
+export function Modal({
+  label,
+  onClose,
+  children,
+  className = "",
+}: {
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className={className}
+      aria-label={label}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+export function CommandPalette({
+  commands,
+  onClose,
+}: {
+  commands: Command[];
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const list = commands.filter((command) =>
+    command.label.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const current = Math.min(active, Math.max(0, list.length - 1));
+  const selected = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    selected.current?.scrollIntoView({ block: "nearest" });
+  }, [current]);
+  function execute(command?: Command) {
+    if (!command) return;
+    onClose();
+    command.execute();
+  }
+  function keyboard(event: KeyboardEvent) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (list.length)
+        setActive(
+          (current + (event.key === "ArrowDown" ? 1 : -1) + list.length) %
+            list.length,
+        );
+    } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      execute(list[current]);
+    }
+  }
+  return (
+    <Modal label="命令面板" className="palette" onClose={onClose}>
+      <div className="palette-search">
+        <Search size={16} />
+        <input
+          autoFocus
+          aria-label="搜索命令"
+          placeholder="搜索视图、工具或动作…"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="commands"
+          aria-activedescendant={list.length ? `cmd-${current}` : undefined}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+          }}
+          onKeyDown={keyboard}
+        />
+        <kbd>Esc</kbd>
+      </div>
+      <div
+        className="palette-list"
+        id="commands"
+        role="listbox"
+        aria-label="可用命令"
+      >
+        {list.length ? (
+          list.map((command, index) => (
+            <button
+              type="button"
+              role="option"
+              tabIndex={-1}
+              id={`cmd-${index}`}
+              ref={index === current ? selected : undefined}
+              aria-selected={index === current}
+              key={index}
+              onClick={() => execute(command)}
+            >
+              <span>{command.label}</span>
+              <span>{command.kind}</span>
+            </button>
+          ))
+        ) : (
+          <p className="muted">没有符合条件的命令</p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export function ConfirmDialog({
+  title,
+  details,
+  input,
+  onClose,
+  onConfirm,
+}: {
+  title: string;
+  details: string;
+  input: unknown;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Modal label={title} className="confirm-dialog" onClose={onClose}>
+      <div className="confirm-body">
+        <h2>{title}</h2>
+        <p className="secondary">{details}</p>
+        <JsonView data={input} />
+        <div className="confirm-actions">
+          <button type="button" autoFocus className="button" onClick={onClose}>
+            取消
+          </button>
+          <button type="button" className="primary" onClick={onConfirm}>
+            提交审批
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

@@ -135,6 +135,7 @@ export class Registry {
           description: manifest?.description,
           tags: manifest?.tags ?? [],
           status,
+          ui: status === "invalid" ? undefined : manifest?.ui,
           health: "unchecked",
           errors,
           actions,

@@ -64,6 +64,12 @@ export function loadConfig() {
     throw new Error("Invalid NASHUB_PORT");
   const tools = resolve(process.env.NASHUB_TOOLS_DIR ?? resolve(root, "tools"));
   if (!existsSync(tools)) throw new Error("NASHUB_TOOLS_DIR does not exist");
+  const configuredWeb =
+    process.env.NASHUB_WEB_DIR ?? process.env.NAS_HUB_WEB_DIR;
+  const web = resolve(configuredWeb ?? resolve(root, "web/dist"));
+  const hasWeb = existsSync(resolve(web, "index.html"));
+  if (configuredWeb && !hasWeb)
+    throw new Error("Web build index.html does not exist");
   return {
     identities,
     tools,
@@ -72,6 +78,7 @@ export function loadConfig() {
     host: process.env.NASHUB_HOST ?? "127.0.0.1",
     data: resolve(process.env.NASHUB_DATA_DIR ?? resolve(root, "data")),
     mock: process.env.NASHUB_MOCK === "1",
+    web: hasWeb ? web : undefined,
   };
 }
 

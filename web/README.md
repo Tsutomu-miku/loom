@@ -1,20 +1,11 @@
-# `web/` — 统一 Web 控制台（M1 实现）
+# Web 控制台
 
-本目录承载面向人类的统一 Web 管理面板（推荐 Vite + React + TypeScript + Tailwind CSS）。
+控制台与 `control-plane` 使用同一端口。Web 端使用 React、Vite、Tailwind CSS v4 与 Lucide 图标，请参阅[工作台设计与交互规范](../docs/09-web-ui-design.md)。
 
-## 核心设计原则（ADR-003）
+在仓库根目录运行 `pnpm build`，再通过 `pnpm start` 启动控制面。打开默认地址 `http://127.0.0.1:3080`，使用 `NASHUB_ADMIN_TOKEN` 登录。Token 仅保存在当前浏览器会话。设置 `NASHUB_MOCK=1` 可用 Docker 工具的离线模拟模式。
 
-- **零手写工具页面**：L2 脚本与工作流工具的运行表单完全由 `action.input_schema`（JSON Schema）动态渲染。
-- **独立小应用聚合**：L3 有状态小应用（如拆分后的媒体小工具、个人账单/订阅）保持独立服务，仅通过 `manifest.ui` 在本面板中以导航卡片或可选嵌入方式聚合。
-- **透明的 Agent 协作**：人类可在「审批队列」和「运行历史」清晰看到每一次由 `agent:dsh` / `agent:codex` / `agent:multica` 发起的调用、参数、理由与实时日志。
+本地开发可运行 `pnpm --filter @nas-hub/web dev`。Vite 默认将 `/api` 和 `/health` 转发到 `http://127.0.0.1:3080`，可通过 `NASHUB_DEV_API_URL` 调整。生产启动时从 `web/dist` 读取构建产物，可用 `NASHUB_WEB_DIR` 指定其他目录。
 
-## 核心页面清单（M1 目标）
+工作台覆盖能力目录、参数表单、运行历史、审批、检查器和日志流。已登记的工具和日志来自控制面，运行 Docker 检查之外的动作前应审阅对应工具包。
 
-1. **登录页**：单管理员密码认证。
-2. **工具目录（Catalog）**：按 `kind` / `tags` / 状态筛选，展示健康状态、Actions 列表与独立 UI 快捷跳转。
-3. **动作执行页（Action Runner）**：自动生成参数表单、`dry_run` 开关、`confirm` 二次确认弹窗、实时 SSE 日志与结构化结果展示。
-4. **审批队列（Approvals）**：审阅 Agent 发起的 `pending_approval` 运行单，一键 Approve / Reject。
-5. **运行历史（Runs）**：按工具、状态、触发来源（human / agent / schedule / event）筛选与日志回看。
-6. **定时任务（Schedules）**：Cron 规则增删改、启停与立即触发。
-7. **通知管理（Notifications）**：渠道配置、路由规则、测试发送与投递历史。
-8. **草稿审阅（Drafts，M2）**：审阅 AI 生成的新工具草稿、校验报告与一键启用。
+[参考交互原型](../docs/prototypes/web-console-prototype.html)

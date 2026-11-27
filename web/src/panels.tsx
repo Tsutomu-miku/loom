@@ -1,0 +1,548 @@
+import {
+  Braces,
+  ChevronDown,
+  Copy,
+  Maximize2,
+  Minimize2,
+  PanelRightClose,
+  SquareTerminal,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { isRecord } from "./api";
+import type { Contract, Json, LogEntry, Run } from "./api";
+import { duration } from "./data";
+import { publicInput } from "./forms";
+
+const labels: Record<string, [string, string]> = {
+  loaded: ["ok", "可用"],
+  disabled: ["neutral", "已停用"],
+  invalid: ["danger", "清单无效"],
+  queued: ["info", "排队中"],
+  running: ["info", "运行中"],
+  pending_approval: ["warn", "待审批"],
+  succeeded: ["ok", "已成功"],
+  failed: ["danger", "失败"],
+  timed_out: ["danger", "已超时"],
+  rejected: ["danger", "已拒绝"],
+  read: ["neutral", "read"],
+  write: ["info", "write"],
+  confirm: ["danger", "confirm"],
+  update_available: ["warn", "有更新"],
+  up_to_date: ["ok", "已是最新"],
+  protected: ["info", "受保护 · 已跳过"],
+  unknown: ["warn", "未知"],
+  pinned: ["neutral", "已锁定"],
+  not_tagged: ["neutral", "无标签"],
+};
+export const statusLabel = (value: string) => labels[value]?.[1] ?? value;
+export function Badge({ value }: { value: string }) {
+  return (
+    <span className={`badge ${labels[value]?.[0] ?? "neutral"}`}>
+      <span className="dot" />
+      {statusLabel(value)}
+    </span>
+  );
+}
+export function Tag({ children }: { children: ReactNode }) {
+  return <span className="tag mono">{children}</span>;
+}
+export async function copyText(text: string) {
+  if (navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      /* The clipboard may require explicit browser permission. */
+    }
+  }
+  return false;
+}
+export const jsonText = (data: unknown) => JSON.stringify(data, null, 2);
+export function JsonView({ data }: { data: unknown }) {
+  const raw = jsonText(data) ?? "";
+  // Tokenize JSON into React text nodes to keep server data inert.
+  const pieces = raw.split(
+    /("(?:[^"\\]|\\.)*"(?:\s*:)?|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
+  );
+  return (
+    <pre className="json mono">
+      {pieces.map((piece, index) =>
+        index % 2 ? (
+          <span
+            className={
+              piece.endsWith(":")
+                ? "json-key"
+                : piece.startsWith('"')
+                  ? "json-string"
+                  : "json-value"
+            }
+            key={index}
+          >
+            {piece}
+          </span>
+        ) : (
+          piece
+        ),
+      )}
+    </pre>
+  );
+}
+
+const fieldLabels: Record<string, string> = {
+  service: "服务",
+  stack: "Compose 项目",
+  image: "镜像",
+  container: "容器",
+  status: "状态",
+  local_image_id: "本地摘要",
+  remote_config_digest: "远端摘要",
+  reason: "原因",
+  checked_count: "已检查",
+  updates_available: "有更新",
+  protected: "受保护",
+};
+const fieldLabel = (value: string) =>
+  fieldLabels[value] ?? value.replaceAll("_", " ");
+function cell(name: string, value: unknown) {
+  if (name === "status" && typeof value === "string")
+    return <Badge value={value} />;
+  if (value === null || value === undefined)
+    return <span className="muted">—</span>;
+  if (typeof value === "string")
+    return <span className={name === "service" ? "" : "mono"}>{value}</span>;
+  return <span className="mono">{JSON.stringify(value)}</span>;
+}
+
+export function ResultView({ run }: { run: Run | undefined }) {
+  const [output, setOutput] = useState<"table" | "json">("table");
+  const [filter, setFilter] = useState("");
+  if (!run)
+    return (
+      <div className="empty">
+        <Braces />
+        运行后将在这里显示结果。
+      </div>
+    );
+  if (!run.result)
+    return (
+      <div className="empty">
+        <Braces />
+        {statusLabel(run.status)}
+        <span>执行进度可在底部日志查看。</span>
+      </div>
+    );
+  const data = run.result.data ?? {};
+  const records = Object.values(data).find(
+    (value): value is Json[] => Array.isArray(value) && value.every(isRecord),
+  );
+  const cols = records
+    ? Array.from(new Set(records.flatMap((record) => Object.keys(record))))
+    : [];
+  const preferred = ["service", "stack", "image"];
+  const columns = [
+    ...preferred.filter((key) => cols.includes(key)),
+    ...cols.filter((key) => ![...preferred, "status"].includes(key)),
+    ...cols.filter((key) => key === "status"),
+  ];
+  // The container name often duplicates the service name. Keep it available in the JSON view.
+  const visibleCols = columns.filter(
+    (column) =>
+      column !== "container" ||
+      !records?.every((record) => record.container === record.service),
+  );
+  const states = [
+    ...new Set(
+      records?.flatMap((row) =>
+        typeof row.status === "string" ? [row.status] : [],
+      ),
+    ),
+  ];
+  const rows = records?.filter(
+    (row) => !filter || !states.includes(filter) || row.status === filter,
+  );
+  const metrics = Object.entries(data).filter(
+    ([, value]) => typeof value === "number" || typeof value === "boolean",
+  );
+  const protectedCount = records?.filter(
+    ({ status }) => status === "protected",
+  ).length;
+  return (
+    <section className="result-section" aria-label="运行结果">
+      <div className="kpi-strip">
+        <div className="kpis">
+          {metrics.map(([name, value]) => (
+            <div key={name}>
+              <span>{fieldLabel(name)}</span>
+              <strong>{String(value)}</strong>
+            </div>
+          ))}
+          {protectedCount !== undefined &&
+            states.includes("protected") &&
+            !("protected" in data) && (
+              <div>
+                <span>受保护</span>
+                <strong>{protectedCount}</strong>
+              </div>
+            )}
+          <div>
+            <span>耗时</span>
+            <strong className="mono">{duration(run)}</strong>
+          </div>
+        </div>
+        <div className="result-controls">
+          {output === "table" && states.length > 0 && (
+            <select
+              aria-label="结果状态"
+              value={states.includes(filter) ? filter : ""}
+              onChange={(event) => setFilter(event.target.value)}
+            >
+              <option value="">全部状态</option>
+              {states.map((status) => (
+                <option key={status} value={status}>
+                  {statusLabel(status)}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="segment" aria-label="结果格式" role="group">
+            <button
+              type="button"
+              aria-pressed={output === "table"}
+              onClick={() => setOutput("table")}
+            >
+              Table
+            </button>
+            <button
+              type="button"
+              aria-pressed={output === "json"}
+              onClick={() => setOutput("json")}
+            >
+              JSON
+            </button>
+          </div>
+        </div>
+      </div>
+      <p className="result-summary">{run.result.summary}</p>
+      {output === "table" && records ? (
+        <div className="table-wrap">
+          {visibleCols.length ? (
+            <table>
+              <thead>
+                <tr>
+                  {visibleCols.map((key) => (
+                    <th key={key} scope="col">
+                      {fieldLabel(key)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows?.map((row, index) => (
+                  <tr key={index}>
+                    {visibleCols.map((key) => (
+                      <td key={key}>{cell(key, row[key])}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="empty condensed">没有结果项</p>
+          )}
+        </div>
+      ) : (
+        <JsonView data={run.result} />
+      )}
+      {run.result.warnings?.map((warning, index) => (
+        <p className="warning" key={index}>
+          {warning}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+export function Inspector({
+  run,
+  contract,
+  input,
+  dryRun,
+  onClose,
+  onNotice,
+}: {
+  run?: Run;
+  contract?: Contract;
+  input?: Json;
+  dryRun: boolean;
+  onClose: () => void;
+  onNotice: (text: string) => void;
+}) {
+  const parityInput = input
+    ? publicInput(input, contract?.input_schema)
+    : run?.input;
+  const cli = contract
+    ? `nas-hub run ${contract.fqn} --input '${JSON.stringify(parityInput ?? {}).replaceAll("'", "'\\''")}'${dryRun ? " --dry-run" : ""} --json`
+    : undefined;
+  const [parity, setParity] = useState<"cli" | "mcp">("cli");
+  const mcp = contract
+    ? jsonText({
+        name: "invoke_action",
+        arguments: {
+          fqn: contract.fqn,
+          input: parityInput ?? {},
+          dry_run: dryRun,
+        },
+      })
+    : undefined;
+  const command = parity === "cli" ? cli : mcp;
+  const copy = async (value: string) =>
+    onNotice((await copyText(value)) ? "已复制" : "浏览器未授予剪贴板权限");
+  return (
+    <aside className="inspector" aria-label="检查器">
+      <div className="inspector-top">
+        <strong>检查器</strong>
+        <button
+          className="icon-button"
+          type="button"
+          title="隐藏检查器"
+          aria-label="隐藏检查器"
+          onClick={onClose}
+        >
+          <PanelRightClose />
+        </button>
+      </div>
+      <section>
+        <h2>Run Metadata</h2>
+        {run ? (
+          <dl className="metadata">
+            <dt>状态</dt>
+            <dd>
+              <Badge value={run.status} />
+            </dd>
+            <dt>Run ID</dt>
+            <dd className="copy-row">
+              <code title={run.run_id}>{run.run_id}</code>
+              <button
+                className="icon-button tight"
+                type="button"
+                title="复制 Run ID"
+                aria-label="复制 Run ID"
+                onClick={() => void copy(run.run_id)}
+              >
+                <Copy />
+              </button>
+            </dd>
+            <dt>发起者</dt>
+            <dd className="mono">{run.actor}</dd>
+            <dt>模式</dt>
+            <dd>
+              <Tag>{run.dry_run ? "dry_run" : "live"}</Tag>
+            </dd>
+            <dt>耗时</dt>
+            <dd className="mono">{duration(run)}</dd>
+            {run.approved_by && (
+              <>
+                <dt>批准人</dt>
+                <dd className="mono">{run.approved_by}</dd>
+              </>
+            )}
+          </dl>
+        ) : (
+          <p className="muted">尚未选择运行记录</p>
+        )}
+      </section>
+      <section>
+        <h2>Action Contract</h2>
+        {contract ? (
+          <dl className="metadata">
+            <dt>动作</dt>
+            <dd className="mono break-all">{contract.fqn}</dd>
+            <dt>风险</dt>
+            <dd>
+              <Badge value={contract.risk} />
+            </dd>
+            <dt>超时</dt>
+            <dd className="mono">{contract.timeout_seconds ?? 300} s</dd>
+            <dt>并发键</dt>
+            <dd className="mono break-all">
+              {contract.concurrency_key ?? "—"}
+            </dd>
+            <dt>并发策略</dt>
+            <dd className="mono">{contract.concurrency_policy ?? "queue"}</dd>
+          </dl>
+        ) : (
+          <p className="muted">选择动作后查看契约</p>
+        )}
+      </section>
+      {command && (
+        <section>
+          <div className="inspector-tools">
+            <h2>CLI / MCP Parity</h2>
+            <button
+              className="icon-button tight"
+              aria-label="复制调用命令"
+              title="复制调用命令"
+              type="button"
+              onClick={() => void copy(command)}
+            >
+              <Copy />
+            </button>
+          </div>
+          <div className="segment" aria-label="调用方式" role="group">
+            <button
+              type="button"
+              aria-pressed={parity === "cli"}
+              onClick={() => setParity("cli")}
+            >
+              CLI
+            </button>
+            <button
+              type="button"
+              aria-pressed={parity === "mcp"}
+              onClick={() => setParity("mcp")}
+            >
+              MCP
+            </button>
+          </div>
+          <pre className="command mono">{command}</pre>
+        </section>
+      )}
+    </aside>
+  );
+}
+
+type DrawerSize = "normal" | "expanded" | "collapsed";
+export function LogDrawer({
+  run,
+  logs,
+  streaming,
+  error,
+  onNotice,
+}: {
+  run?: Run;
+  logs: LogEntry[];
+  streaming?: string;
+  error?: string;
+  onNotice: (text: string) => void;
+}) {
+  const [stream, setStream] = useState<"all" | LogEntry["stream"]>("all");
+  const [size, setSize] = useState<DrawerSize>("normal");
+  const [scroll, setScroll] = useState(true);
+  const viewport = useRef<HTMLDivElement>(null);
+  const filtered = logs.filter(
+    (log) => stream === "all" || stream === log.stream,
+  );
+  useEffect(() => {
+    if (scroll && viewport.current)
+      viewport.current.scrollTop = viewport.current.scrollHeight;
+  }, [logs, scroll, size, stream]);
+  return (
+    <section className={`terminal terminal-${size}`} aria-label="实时日志">
+      <div className="terminal-bar">
+        <div className="terminal-side">
+          <SquareTerminal size={14} />
+          <strong>执行日志</strong>
+          {streaming && run?.status !== "pending_approval" ? (
+            <span className="terminal-state">
+              <span className="dot" />
+              {streaming}
+            </span>
+          ) : run ? (
+            <Badge value={run.status} />
+          ) : null}
+          <div className="terminal-filter" role="group" aria-label="日志流筛选">
+            {(["all", "stdout", "stderr"] as const).map((name) => (
+              <button
+                type="button"
+                key={name}
+                aria-pressed={stream === name}
+                className="mono"
+                onClick={() => setStream(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="terminal-side">
+          <span className="terminal-redacted">已脱敏</span>
+          <span className="mono terminal-count">{filtered.length} 行</span>
+          <button
+            className="terminal-option"
+            type="button"
+            aria-pressed={scroll}
+            onClick={() => setScroll(!scroll)}
+            title="自动滚动"
+          >
+            Auto
+          </button>
+          <button
+            className="icon-button tight"
+            type="button"
+            title="复制日志"
+            aria-label="复制日志"
+            disabled={!filtered.length}
+            onClick={() =>
+              void copyText(
+                filtered
+                  .map(
+                    (entry) => `${entry.ts} ${entry.stream} ${entry.message}`,
+                  )
+                  .join("\n"),
+              ).then((ok) =>
+                onNotice(ok ? "已复制日志" : "浏览器未授予剪贴板权限"),
+              )
+            }
+          >
+            <Copy />
+          </button>
+          <button
+            className="icon-button tight"
+            type="button"
+            title={size === "expanded" ? "恢复高度" : "展开日志"}
+            aria-label={size === "expanded" ? "恢复高度" : "展开日志"}
+            onClick={() => setSize(size === "expanded" ? "normal" : "expanded")}
+          >
+            {size === "expanded" ? <Minimize2 /> : <Maximize2 />}
+          </button>
+          <button
+            className="icon-button tight"
+            type="button"
+            title={size === "collapsed" ? "显示日志" : "折叠日志"}
+            aria-label={size === "collapsed" ? "显示日志" : "折叠日志"}
+            onClick={() =>
+              setSize(size === "collapsed" ? "normal" : "collapsed")
+            }
+          >
+            <ChevronDown className={size === "collapsed" ? "rotate-180" : ""} />
+          </button>
+        </div>
+      </div>
+      {size !== "collapsed" && (
+        <div
+          className="terminal-body mono"
+          ref={viewport}
+          role="log"
+          aria-live="off"
+        >
+          {error ? (
+            <p className="terminal-error">{error}</p>
+          ) : filtered.length ? (
+            filtered.map((log, index) => (
+              <div className="log-row" key={index}>
+                <span className="log-time">{log.ts.slice(11, 23)}</span>
+                <span className={`log-stream ${log.stream}`}>{log.stream}</span>
+                <span>{log.message}</span>
+              </div>
+            ))
+          ) : (
+            <p className="terminal-empty">
+              {run ? "当前筛选下暂无日志" : "选择一条运行记录以查看日志"}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

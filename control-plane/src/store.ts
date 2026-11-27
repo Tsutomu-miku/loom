@@ -28,6 +28,7 @@ export interface Identity extends Scope {
 }
 
 export interface Run {
+  package_revision?: string;
   run_id: string;
   action: string;
   tool_id: string;

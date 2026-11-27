@@ -74,6 +74,10 @@ actions:
         input:
           stack: "all"
           include_protected: false
+      - title: "media"
+        input: { stack: media }
+      - title: "network"
+        input: { stack: network }
     execution:
       type: "command"
       command: ["node", "./check.mjs"]
