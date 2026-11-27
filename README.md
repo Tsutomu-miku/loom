@@ -44,6 +44,7 @@ NAS 上往往同时存在三类不断增长的需求：
 | [`docs/06-security-and-nas-ops.md`](docs/06-security-and-nas-ops.md) | QNAP NAS 现实约束与安全红线（代理防自锁、定制状态保护、备份与回滚） |
 | [`docs/07-moviepilot-migration.md`](docs/07-moviepilot-migration.md) | 绞杀者模式（Strangler Fig）：用可组合媒体小工具渐进替代 MoviePilot 的路线图 |
 | [`docs/08-roadmap-and-milestones.md`](docs/08-roadmap-and-milestones.md) | 分阶段里程碑（M0 → M4）与可量化验收用例 |
+| [`docs/09-web-ui-design.md`](docs/09-web-ui-design.md) | Web 控制台视觉与交互设计方案（Multica / Orca 风格，含可交互参考原型） |
 | [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event`）与 4 份典型工具清单示例 |
 
 ---
