@@ -1,0 +1,176 @@
+import { Readable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
+import Fastify from "fastify";
+import type { FastifyRequest } from "fastify";
+import { z } from "zod";
+import type { Config } from "./config.js";
+import { Hub, HubError } from "./hub.js";
+import {
+  catalogSchema,
+  describeSchema,
+  draftSchema,
+  getSchema,
+  invokeSchema,
+  listSchema,
+} from "./protocol.js";
+
+const queryBoolean = z
+  .enum(["true", "false"])
+  .transform((value) => value === "true")
+  .optional();
+const queryNumber = (schema: z.ZodType<number, number>) =>
+  z.string().regex(/^\d+$/).transform(Number).pipe(schema).optional();
+const index = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const runParams = getSchema.pick({ run_id: true });
+
+export function createServer(config: Config) {
+  const hub = new Hub(config);
+  const app = Fastify({
+    logger: false,
+    bodyLimit: 512 * 1024,
+    forceCloseConnections: "idle",
+  });
+  const identity = (request: FastifyRequest, admin = false) => {
+    const token = /^Bearer ([!-~]{24,512})$/i.exec(
+      request.headers.authorization ?? "",
+    )?.[1];
+    const actor = token ? hub.store.authenticate(token) : undefined;
+    if (!actor) throw new HubError(401, "A valid bearer token is required");
+    if (admin && actor.role !== "human_admin")
+      throw new HubError(403, "Human administrator required");
+    return actor;
+  };
+
+  app.setErrorHandler((error, _, reply) => {
+    if (error instanceof z.ZodError) {
+      return reply.code(422).send({
+        error: "Invalid request",
+        details: error.issues.map(
+          (issue) => `${issue.path.join(".") || "request"}: ${issue.code}`,
+        ),
+      });
+    }
+    if (error instanceof HubError)
+      return reply
+        .code(error.statusCode)
+        .send({ error: error.message, details: error.details });
+    const status =
+      typeof error === "object" &&
+      error !== null &&
+      "statusCode" in error &&
+      typeof error.statusCode === "number"
+        ? error.statusCode
+        : 500;
+    if (status >= 400 && status < 500)
+      return reply.code(status).send({ error: "Invalid HTTP request" });
+    return reply.code(500).send({ error: "Unexpected control plane error" });
+  });
+  app.get("/health", () => ({ ok: true }));
+  app.get("/api/v1/catalog", (request) =>
+    hub.catalog(
+      identity(request),
+      catalogSchema.extend({ enabled: queryBoolean }).parse(request.query),
+    ),
+  );
+  app.get("/api/v1/actions/:fqn", (request) =>
+    hub.describe(identity(request), describeSchema.parse(request.params).fqn),
+  );
+  app.post("/api/v1/actions/:fqn/invoke", (request, reply) => {
+    const actor = identity(request);
+    const { fqn } = describeSchema.parse(request.params);
+    const body = invokeSchema.omit({ fqn: true }).parse(request.body ?? {});
+    return reply.code(202).send(hub.invoke(actor, { fqn, ...body }));
+  });
+  app.get("/api/v1/runs", (request) => {
+    const actor = identity(request);
+    const raw = listSchema
+      .omit({ limit: true, offset: true })
+      .extend({
+        limit: queryNumber(z.number().int().min(1).max(100)),
+        offset: queryNumber(index),
+      })
+      .parse(request.query);
+    return hub.list(actor, listSchema.parse(raw));
+  });
+  app.get("/api/v1/runs/:run_id", (request) => {
+    const run = hub.get(
+      identity(request),
+      runParams.parse(request.params).run_id,
+    );
+    const query = z
+      .object({
+        logs: queryBoolean,
+        log_offset: queryNumber(index),
+        log_limit: queryNumber(z.number().int().min(1).max(1000)),
+      })
+      .strict()
+      .parse(request.query);
+    if (!query.logs) return run;
+    const entries = hub.readLogs(run);
+    const limit = query.log_limit ?? 50;
+    const offset = query.log_offset ?? Math.max(0, entries.length - limit);
+    return {
+      ...run,
+      logs: entries.slice(offset, offset + limit),
+      log_offset: offset,
+      log_total: entries.length,
+    };
+  });
+  app.get("/api/v1/runs/:run_id/logs", (request, reply) => {
+    const actor = identity(request);
+    const run = hub.get(actor, runParams.parse(request.params).run_id);
+    const query = z
+      .object({ from: queryNumber(index) })
+      .strict()
+      .parse(request.query);
+    const resume = queryNumber(index).parse(request.headers["last-event-id"]);
+    const controller = new AbortController();
+    reply.raw.once("close", () => controller.abort());
+    async function* stream() {
+      let position = query.from ?? resume ?? 0;
+      let keepAliveAt = Date.now();
+      yield ": connected\n\n";
+      while (!controller.signal.aborted) {
+        const entries = hub.readLogs(run);
+        for (const entry of entries.slice(position)) {
+          position += 1;
+          yield `id: ${position}\nevent: log\ndata: ${JSON.stringify(entry)}\n\n`;
+        }
+        if (!hub.isActive(run.run_id)) {
+          yield `event: status\ndata: ${JSON.stringify({ status: hub.get(actor, run.run_id).status })}\n\n`;
+          return;
+        }
+        if (Date.now() - keepAliveAt >= 15000) {
+          yield ": keepalive\n\n";
+          keepAliveAt = Date.now();
+        }
+        await delay(250);
+      }
+    }
+    return reply
+      .header("Content-Type", "text/event-stream; charset=utf-8")
+      .header("Cache-Control", "no-cache, no-transform")
+      .header("X-Accel-Buffering", "no")
+      .send(Readable.from(stream()));
+  });
+  app.post("/api/v1/drafts/validate", (request) => {
+    identity(request);
+    return hub.validate(draftSchema.parse(request.body).manifest);
+  });
+  for (const decision of ["approve", "reject"] as const) {
+    app.post(`/api/v1/approvals/:run_id/${decision}`, (request) =>
+      hub.decide(
+        identity(request, true),
+        runParams.parse(request.params).run_id,
+        decision === "approve",
+      ),
+    );
+  }
+  app.post("/api/v1/catalog/reload", (request) => {
+    identity(request, true);
+    return hub.reload();
+  });
+  app.addHook("preClose", async () => hub.stop());
+  app.addHook("onClose", async () => hub.close());
+  return app;
+}

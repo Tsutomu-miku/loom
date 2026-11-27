@@ -12,8 +12,32 @@ NAS 上往往同时存在三类不断增长的需求：
 2. **分散的小工具与重型单体替代**：像 MoviePilot 这类「全能大单体」功能过重、维护成本高；更理想的形态是按需拆分、逐块迭代独立小工具，彼此解耦、随时可换。
 3. **AI Agent 可发现、可安全操作**：借鉴 Multica「统一托管 Agent」的思路，`nas-hub` 托管 NAS 上的一切能力（脚本、独立小服务、现有容器适配器）。无论使用 DSH、Codex 还是 Multica，Agent 都只需接入一个控制面入口，就能按规范发现能力、查看 Schema、在权限与审批约束下安全调用。
 
-> **当前仓库状态：初版需求梳理与架构蓝图（Scaffold & Spec Only）**  
-> 本仓库目前仅包含完整需求文档、核心协议 Schema、示例清单、目录骨架与面向 Codex 的实施指南，**尚未包含业务实现代码**。请从 [`plans/codex-kickoff.md`](plans/codex-kickoff.md) 与 [`AGENTS.md`](AGENTS.md) 开始实施。
+## M0 本地运行
+
+需要 Node.js 24 和 pnpm 10。在仓库根目录执行以下命令，以离线模拟模式启动控制面。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+export NASHUB_ADMIN_TOKEN="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
+export DEV_AGENT_TOKEN="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
+export NASHUB_AGENTS="$(node -p 'JSON.stringify([{name:"local", token:process.env.DEV_AGENT_TOKEN, tags:["docker"]}])')"
+NASHUB_MOCK=1 pnpm start
+```
+
+在另一个终端让 `NASHUB_TOKEN` 使用刚生成的 Agent Token，再运行下列命令。
+
+```bash
+pnpm --silent nas-hub catalog --json
+pnpm --silent nas-hub describe docker-update-check.check_updates --json
+pnpm --silent nas-hub run docker-update-check.check_updates --input '{"stack":"media"}' --json
+# 将上一步返回的 run_id 保存到 RUN_ID
+pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
+```
+
+控制面默认监听 `127.0.0.1:3080`，数据保存在 `data/`。MCP 客户端可将 `node /path/to/nas-hub/control-plane/dist/cli.js mcp` 配为 stdio 服务，并在该进程设置 `NASHUB_API_URL` 与 `NASHUB_TOKEN`。MCP 与 CLI 共用 HTTP 鉴权、审批和运行记录。参见[配置与接口](control-plane/README.md)及 [Docker 镜像只读检查](tools/docker-update-check/README.md)。
+
+本地验证命令为 `pnpm typecheck`、`pnpm lint` 和 `pnpm test`。M0 的 Web 目录预留给 M1 控制台。
 
 ---
 
