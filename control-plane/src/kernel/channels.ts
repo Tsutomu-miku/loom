@@ -135,6 +135,7 @@ export class ChannelRegistry {
           text,
           contextToken,
           timestamp,
+          isDefaultConversation,
         } = message;
         if (
           ![senderId, conversationId, timestamp].every(
@@ -148,6 +149,8 @@ export class ChannelRegistry {
               value === undefined ||
               (typeof value === "string" && value.length <= 4096),
           ) ||
+          (isDefaultConversation !== undefined &&
+            typeof isDefaultConversation !== "boolean") ||
           typeof text !== "string" ||
           !text.length ||
           text.length > 16000 ||
@@ -164,6 +167,9 @@ export class ChannelRegistry {
             conversationId,
             text,
             timestamp,
+            ...(isDefaultConversation !== undefined
+              ? { isDefaultConversation }
+              : {}),
             ...(senderName !== undefined ? { senderName } : {}),
             ...(messageId !== undefined ? { messageId } : {}),
             ...(contextToken !== undefined ? { contextToken } : {}),
@@ -189,7 +195,7 @@ export class ChannelRegistry {
       capabilities: { ...capabilities },
     };
     try {
-      const { status, statusDetail } = getStatus();
+      const { status, statusDetail, receiveEnabled } = getStatus();
       const redact = new Redactor([
         ...owner.secrets,
         ...(registration.secrets ?? []),
@@ -201,6 +207,9 @@ export class ChannelRegistry {
         )
           ? status
           : "error",
+        ...(typeof receiveEnabled === "boolean"
+          ? { receiveEnabled: capabilities.receive && receiveEnabled }
+          : {}),
         ...(typeof statusDetail === "string"
           ? { statusDetail: redact.text(statusDetail).slice(0, 400) }
           : {}),

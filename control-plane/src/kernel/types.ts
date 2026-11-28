@@ -138,6 +138,7 @@ export interface ChannelDescriptor {
   capabilities: ChannelCapabilities;
   status: "ready" | "unconfigured" | "connecting" | "error";
   statusDetail?: string;
+  receiveEnabled?: boolean;
 }
 export interface ChannelOutboundMessage {
   title?: string;
@@ -164,13 +165,17 @@ export interface ChannelInboundMessage {
   text: string;
   contextToken?: string;
   timestamp: string;
+  isDefaultConversation?: boolean;
 }
 export interface ChannelRegistration {
   id: string;
   platform: string;
   name: string;
   capabilities: ChannelCapabilities;
-  getStatus(): Pick<ChannelDescriptor, "status" | "statusDetail">;
+  getStatus(): Pick<
+    ChannelDescriptor,
+    "status" | "statusDetail" | "receiveEnabled"
+  >;
   send(message: ChannelOutboundMessage): Promise<ChannelSendResult>;
   /** Extra values to redact, scoped to this registration and its lifetime. */
   secrets?: readonly string[];
@@ -264,6 +269,86 @@ export interface KernelEvent {
 }
 export type EventHandler = (event: KernelEvent) => void | Promise<void>;
 
+export interface EngineReasoningOption {
+  id: string;
+  name: string;
+}
+
+export interface EngineModelDescriptor {
+  id: string; // 如 "gpt-5.4"、"deepseek-official/deepseek-flash"
+  name: string; // 人类可读展示名
+  provider?: string; // 可选分组/Provider，如 "openai"、"deepseek-official"
+  isDefault?: boolean;
+  efforts?: EngineReasoningOption[];
+}
+
+export interface EngineDescriptor {
+  id: string; // 全局唯一引擎 ID，如 "codex"、"dsh"
+  pluginId: string; // 所属插件 ID（内核自动填充）
+  name: string; // 如 "Codex"、"DSH"
+  description?: string;
+  status: "ready" | "unconfigured" | "unavailable" | "error";
+  statusDetail?: string;
+  defaultModel?: string;
+  supportsResume?: boolean;
+  supportsMcp?: boolean;
+}
+
+export interface EngineToolCallSummary {
+  tool: string;
+  action?: string;
+  status?: string;
+  runId?: string;
+}
+
+export interface EngineRunRequest {
+  prompt: string;
+  workdir: string;
+  model?: string;
+  reasoningEffort?: string;
+  nativeSessionId?: string | null;
+  mcpBridge?: McpBridgeConfig; // 由调用方通过 ctx.createMcpBridge() 传入
+  sandbox?: "read-only" | "workspace-write";
+  signal: AbortSignal;
+}
+
+export interface EngineRunResult {
+  ok: boolean;
+  text: string;
+  nativeSessionId?: string | null;
+  tools?: EngineToolCallSummary[];
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+export interface EngineRegistration {
+  id: string; // /^[a-z][a-z0-9._-]{1,31}$/
+  name: string;
+  description?: string;
+  supportsResume?: boolean;
+  supportsMcp?: boolean;
+  getStatus(): Pick<
+    EngineDescriptor,
+    "status" | "statusDetail" | "defaultModel"
+  >;
+  listModels(options?: {
+    refresh?: boolean;
+    signal?: AbortSignal;
+  }): Promise<EngineModelDescriptor[]>;
+  run(request: EngineRunRequest): Promise<EngineRunResult>;
+  secrets?: readonly string[];
+}
+
+export interface Engines {
+  list(): EngineDescriptor[];
+  get(id: string): EngineDescriptor | undefined;
+  listModels(
+    id: string,
+    options?: { refresh?: boolean; signal?: AbortSignal },
+  ): Promise<EngineModelDescriptor[]>;
+  run(id: string, request: EngineRunRequest): Promise<EngineRunResult>;
+}
+
 export interface PluginContext {
   readonly pluginId: string;
   readonly packId?: string;
@@ -279,6 +364,8 @@ export interface PluginContext {
   getService<T>(name: string): T | undefined;
   requireService<T>(name: string): T;
   createMcpBridge(options?: McpBridgeOptions): McpBridgeConfig;
+  readonly engines: Engines;
+  registerEngine(registration: EngineRegistration): () => void;
   readonly channels: Channels;
   registerChannel(registration: ChannelRegistration): () => void;
   registerAction(action: RuntimeActionDefinition): void;
