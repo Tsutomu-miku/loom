@@ -1,3 +1,4 @@
+import { reconcileRunRows } from "../../web/src/run-rows.ts";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -37,6 +38,7 @@ test("serves the SPA and assets from one origin, preserving API and health route
     "/",
     "/capabilities/docker-update-check",
     "/runs",
+    "/runs/run_0123",
     "/approvals",
   ]) {
     const response = await app.inject(url);
@@ -75,4 +77,15 @@ test("serves the SPA and assets from one origin, preserving API and health route
     assert.equal(response.headers["x-nashub-mode"], "mock");
     assert.equal(response.headers["cache-control"], "no-store");
   }
+});
+
+test("terminal detail snapshots immediately replace or remove the corresponding list row", () => {
+  const rows = [
+    { run_id: "run_a", status: "running" },
+    { run_id: "run_b", status: "queued" },
+  ];
+  const result = { run_id: "run_a", status: "succeeded" };
+  assert.deepEqual(reconcileRunRows(rows, result, ""), [result, rows[1]]);
+  assert.deepEqual(reconcileRunRows(rows, result, "running"), [rows[1]]);
+  assert.deepEqual(reconcileRunRows(rows, undefined, ""), rows);
 });

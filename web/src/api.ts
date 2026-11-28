@@ -1,4 +1,67 @@
 export type Json = Record<string, unknown>;
+export type SlotName =
+  | "sidebar.nav"
+  | "page"
+  | "topbar.widget"
+  | "inspector.section"
+  | "result.renderer"
+  | "command";
+export interface UiSlot {
+  slot: SlotName;
+  id: string;
+  label: string;
+  route?: string;
+  icon?: string;
+  group?: string;
+  order?: number;
+  export?: string;
+}
+export interface UiContribution {
+  mode: "none" | "module" | "link" | "embed";
+  entry_url?: string;
+  url?: string;
+  slots: UiSlot[];
+}
+export interface Plugin {
+  id: string;
+  name: string;
+  version?: string;
+  pack_id?: string;
+  enabled: boolean;
+  builtin: boolean;
+  status: "active" | "disabled" | "error";
+  error?: string;
+  services: string[];
+  actions: string[];
+  ui?: UiContribution;
+}
+export interface Pack {
+  id: string;
+  name: string;
+  version?: string;
+  description?: string;
+  enabled: boolean;
+  error?: string;
+  plugins: string[];
+  source?: string;
+  source_type?: "local" | "git";
+  ref?: string;
+  commit?: string;
+  installed_at?: string;
+  ui_group?: { label: string; order?: number };
+  translations?: { en: Record<string, string> };
+}
+export interface UiManifest {
+  revision: string;
+  profile: { name: string; title: string };
+  packs: Pack[];
+  plugins: (Plugin & { ui: UiContribution })[];
+  error?: string;
+}
+export interface PluginRequest {
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: Json;
+}
 export const isRecord = (value: unknown): value is Json =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 export type Risk = "read" | "write" | "confirm";
@@ -35,6 +98,7 @@ export interface Schema extends Json {
   title?: string;
   description?: string;
   properties?: Record<string, Schema>;
+  items?: Schema;
   required?: string[];
   enum?: unknown[];
   default?: unknown;
@@ -48,7 +112,7 @@ export interface Contract extends ActionSummary {
   timeout_seconds?: number;
   concurrency_policy?: "queue" | "reject";
   concurrency_key?: string;
-  execution_type: "command" | "http";
+  execution_type: "command" | "http" | "host";
   input_schema?: Schema;
   output_schema?: Schema;
   examples?: { title: string; input: Json }[];
@@ -116,6 +180,7 @@ export function createApi(token: string, onExpired?: () => void) {
       body?: Json;
       signal?: AbortSignal;
       cursor?: number;
+      method?: string;
     } = {},
   ) {
     const url = new URL(path, window.location.origin);
@@ -132,7 +197,7 @@ export function createApi(token: string, onExpired?: () => void) {
         headers.set("Last-Event-ID", String(options.cursor));
     }
     const response = await fetch(url, {
-      method: options.body === undefined ? "GET" : "POST",
+      method: options.method ?? (options.body === undefined ? "GET" : "POST"),
       headers,
       signal: options.signal,
       cache: "no-store",
@@ -168,11 +233,66 @@ export function createApi(token: string, onExpired?: () => void) {
     },
     catalog: (query?: Query, signal?: AbortSignal) =>
       json<Tool[]>("/api/v1/catalog", { query, signal }),
+    manifest: (signal?: AbortSignal) =>
+      json<UiManifest>("/api/v1/ui/manifest", { signal }),
+    packs: (signal?: AbortSignal) => json<Pack[]>("/api/v1/packs", { signal }),
+    installPack: (source: string, ref: string, source_type: "git" | "local") =>
+      json<{ id: string }>("/api/v1/packs/install", {
+        body: { source, ...(ref && { ref }), source_type },
+      }),
+    updatePack: (id: string) =>
+      json<{ updated: boolean }>(`/api/v1/packs/${pathId(id)}/update`, {
+        body: {},
+      }),
+    uninstallPack: (id: string) =>
+      json<{ removed: boolean }>(`/api/v1/packs/${pathId(id)}`, {
+        method: "DELETE",
+      }),
+    plugins: (signal?: AbortSignal) =>
+      json<Plugin[]>("/api/v1/plugins", { signal }),
+    toggle: (kind: "packs" | "plugins", id: string, enabled: boolean) =>
+      json<UiManifest>(`/api/v1/${kind}/${pathId(id)}/toggle`, {
+        body: { enabled },
+      }),
+    reloadPlugins: () =>
+      json<{ reloaded: boolean }>("/api/v1/plugins/reload", { body: {} }),
+    async pluginFetch(
+      id: string,
+      path: string,
+      options?: PluginRequest,
+      signal?: AbortSignal,
+    ) {
+      const base = `/api/v1/p/${pathId(id)}/`;
+      const url = new URL(
+        path.startsWith(base) ? path : base + path.replace(/^\//, ""),
+        location.origin,
+      );
+      if (url.origin !== location.origin || !url.pathname.startsWith(base))
+        throw new Error("插件请求超出自身路由");
+      const response = await request(url.pathname + url.search, {
+        ...options,
+        signal,
+      });
+      return response.status === 204
+        ? undefined
+        : (response.json() as Promise<unknown>);
+    },
     contract: (fqn: string, signal?: AbortSignal) =>
       json<Contract>(`/api/v1/actions/${pathId(fqn)}`, { signal }),
-    invoke: (fqn: string, input: Json, dry_run: boolean, reason?: string) =>
+    invoke: (
+      fqn: string,
+      input: Json,
+      dry_run: boolean,
+      reason?: string,
+      confirmed?: boolean,
+    ) =>
       json<Run>(`/api/v1/actions/${pathId(fqn)}/invoke`, {
-        body: { input, dry_run, ...(reason && { reason }) },
+        body: {
+          input,
+          dry_run,
+          ...(reason && { reason }),
+          ...(confirmed && { confirmed }),
+        },
       }),
     runs: (query?: Query, signal?: AbortSignal) =>
       json<Run[]>("/api/v1/runs", { query, signal }),

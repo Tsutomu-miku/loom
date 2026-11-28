@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { execFile as exec } from "node:child_process";
-import { once } from "node:events";
-import { createServer as mockHttp } from "node:http";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +13,7 @@ import { createServer } from "../dist/api.js";
 
 const execFile = promisify(exec);
 const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
-const toolsRoot = fileURLToPath(new URL("../../tools/", import.meta.url));
+const toolsRoot = fileURLToPath(new URL("./fixtures/tools/", import.meta.url));
 const invPath = (fqn) => `/actions/${fqn}/invoke`;
 const runPath = (run) => `/runs/${run.run_id}`;
 const admin = "fixture_only_admin_123456789";
@@ -183,9 +181,9 @@ async function setup(t, { mock = true, toolConfig = {} } = {}) {
   };
   const invoke = (fqn, body = {}) =>
     request(invPath(fqn), { body, expected: 202 });
-  const wait = async (run) => {
+  const wait = async (run, token = agent) => {
     for (let remaining = 200; remaining > 0; remaining -= 1) {
-      const current = await request(runPath(run) + "?logs=true");
+      const current = await request(runPath(run) + "?logs=true", { token });
       if (!["queued", "running", "pending_approval"].includes(current.status))
         return current;
       await delay(35);
@@ -276,7 +274,7 @@ test("CLI and stdio MCP use the same six API capabilities end to end", async (t)
     ]),
   );
   const manifestUrl = new URL(
-    "../../tools/docker-update-check/manifest.yaml",
+    "./fixtures/tools/docker-update-check/manifest.yaml",
     import.meta.url,
   );
   assert.deepEqual(
@@ -435,79 +433,21 @@ test("runner enforces queue and reject locks, timeout and exit status", async (t
   });
 });
 
-test("Docker inspection uses GET only, filters stacks and compares platform digests", async (t) => {
-  const paths = [];
-  const local = "sha256:" + "a".repeat(64);
-  const remote = "sha256:" + "b".repeat(64);
-  const platform = "sha256:" + "c".repeat(64);
-  const inventory = [
-    ["media", "jellyfin", "example/jellyfin:latest"],
-    ["media", "mihomo", "example/mihomo:latest"],
-    ["outside", "unmanaged", "example/unmanaged:latest"],
-    ["media", "pinned", `example/pinned@${local}`],
-  ].map(([stack, service, image]) => ({
-    Labels: {
-      "com.docker.compose.project": stack,
-      "com.docker.compose.service": service,
-    },
-    Image: image,
-    ImageID: local,
-  }));
-  const docker = mockHttp((request, response) => {
-    paths.push([request.method, request.url]);
-    response.setHeader("Content-Type", "application/json");
-    if (request.url === "/containers/json?all=1")
-      response.end(JSON.stringify(inventory));
-    else if (request.url === `/images/${local}/json`)
-      response.end('{"Os":"linux","Architecture":"amd64"}');
-    else {
-      response.statusCode = 500;
-      response.end("{}");
-    }
+test("an explicit human confirmation runs immediately while Agent claims await review", async (t) => {
+  const hub = await setup(t);
+  const fqn = "test-runner.guarded";
+  const body = { confirmed: true, input: { fixture: "approved fixture" } };
+  const agentRun = await hub.request(invPath(fqn), { body, expected: 202 });
+  assert.equal(agentRun.status, "pending_approval");
+  assert.equal(agentRun.approved_by, null);
+  const result = await hub.request(invPath(fqn), {
+    token: admin,
+    body,
+    expected: 202,
   });
-  const listening = once(docker, "listening");
-  docker.listen(0, "127.0.0.1");
-  await listening;
-  t.after(() => new Promise((resolve) => docker.close(resolve)));
-  const dir = await mkdtemp(join(tmpdir(), "nas-hub-docker-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const fakeDocker = join(dir, "docker-fixture");
-  await writeFile(
-    fakeDocker,
-    `#!${process.execPath}
-const ref = process.argv[6];
-if (process.argv.slice(2, 6).join(" ") !== "buildx imagetools inspect --raw") process.exit(3);
-if (ref === "example/jellyfin:latest") console.log(JSON.stringify({ manifests: [{ platform: { os: "linux", architecture: "amd64" }, digest: "${platform}" }] }));
-else if (ref === "example/jellyfin@${platform}") console.log(JSON.stringify({ config: { digest: "${remote}" } }));
-else process.exit(3);`,
-    { mode: 0o700 },
-  );
-  const hub = await setup(t, {
-    mock: false,
-    toolConfig: {
-      "docker-update-check": {
-        docker_bin: fakeDocker,
-        docker_read_url: `http://127.0.0.1:${docker.address().port}`,
-        allowed_stacks: ["media"],
-      },
-    },
-  });
-  const result = await hub.wait(await hub.invoke(action));
-  assert.equal(result.status, "succeeded");
-  assert.equal(result.result.data.checked_count, 1);
-  assert.deepEqual(
-    result.result.data.items.map(({ status }) => status),
-    ["update_available", "protected", "pinned"],
-  );
-  assert.equal(result.result.data.items[0].remote_config_digest, remote);
-  assert.deepEqual(paths, [
-    ["GET", "/containers/json?all=1"],
-    ["GET", `/images/${local}/json`],
-  ]);
-  assert.equal(
-    (await hub.wait(await hub.invoke(action, { input: { stack: "outside" } })))
-      .status,
-    "failed",
-  );
-  assert.equal(paths.length, 2);
+  assert.equal(result.status, "queued");
+  assert.equal(result.approved_by, "human:admin");
+  assert.equal((await hub.wait(result, admin)).status, "succeeded");
+  const viaCli = await hub.cliCall(["run", fqn, "--yes"], admin);
+  assert.equal(viaCli.approved_by, "human:admin");
 });

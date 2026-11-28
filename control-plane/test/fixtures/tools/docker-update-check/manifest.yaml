@@ -1,0 +1,22 @@
+api_version: nas-hub/v1
+id: docker-update-check
+name: Synthetic command fixture
+version: 1.0.0
+kind: script
+description: Exercises contract, CLI and MCP behavior without Docker
+tags: [ops, docker]
+actions:
+  - id: check_updates
+    name: Fixture action
+    description: Returns deterministic test rows
+    risk: read
+    supports_dry_run: true
+    input_schema:
+      type: object
+      properties:
+        stack:
+          type: string
+          default: all
+    execution:
+      type: command
+      command: [node, ./check.mjs]

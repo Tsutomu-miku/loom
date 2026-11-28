@@ -1,0 +1,198 @@
+import { EventBus } from "./events.js";
+import { checkAction } from "../contracts.js";
+import type { JsonObject } from "../contracts.js";
+import { slotNames } from "./types.js";
+import type {
+  PluginContext,
+  PluginManifest,
+  HostHandler,
+  PluginRouteDefinition,
+  UiSlot,
+} from "./types.js";
+
+export interface PluginEntry {
+  id: string;
+  directory: string;
+  pack_id?: string;
+  name: string;
+  enabled: boolean;
+  status: "active" | "disabled" | "error";
+  error?: string;
+  manifest?: PluginManifest;
+  legacy?: { version?: string; actions: string[] };
+  revision?: string;
+  config: JsonObject;
+}
+
+export interface Contributions {
+  services: Map<string, unknown>;
+  actions: Map<string, HostHandler>;
+  definitions: PluginManifest["actions"];
+  routes: { route: PluginRouteDefinition; segments: string[] }[];
+  slots: UiSlot[];
+  secrets: string[];
+  cleanup: (() => void | Promise<void>)[];
+  active: boolean;
+}
+
+export class ContributionRegistry {
+  readonly plugins = new Map<string, Contributions>();
+  readonly events = new EventBus();
+  private readonly services = new Map<
+    string,
+    { owner: string; value: unknown }
+  >();
+  private readonly slots = new Map<string, string>();
+
+  begin(entry: PluginEntry, info: Pick<PluginContext, "kv" | "dataDir">) {
+    const id = entry.id;
+    const record: Contributions = {
+      services: new Map(),
+      actions: new Map(),
+      definitions: [],
+      routes: [],
+      slots: [],
+      secrets: [],
+      cleanup: [],
+      active: true,
+    };
+    this.plugins.set(id, record);
+    let registering = true;
+    const register = () => {
+      if (!registering || !record.active)
+        throw new Error("Contributions must be registered during apply");
+    };
+    const ctx: PluginContext = {
+      ...info,
+      pluginId: id,
+      packId: entry.pack_id,
+      pluginDir: entry.directory,
+      config: Object.freeze(structuredClone(entry.config)),
+      provideService: (name, value) => {
+        register();
+        if (
+          !entry.manifest?.provides?.includes(name) ||
+          this.services.has(name) ||
+          value === undefined
+        )
+          throw new Error(`Service unavailable for registration: ${name}`);
+        record.services.set(name, value);
+        this.services.set(name, { owner: id, value });
+      },
+      getService: <T>(name: string) =>
+        this.services.get(name)?.value as T | undefined,
+      requireService: <T>(name: string) => {
+        const service = this.services.get(name);
+        if (!service) throw new Error(`Missing service: ${name}`);
+        return service.value as T;
+      },
+      registerAction: ({ handler, ...definition }) => {
+        register();
+        if (
+          typeof handler !== "function" ||
+          record.definitions?.some((action) => action.id === definition.id)
+        )
+          throw new Error(`Invalid or duplicate action: ${definition.id}`);
+        const action = { ...definition, execution: { type: "host" as const } };
+        checkAction(action);
+        record.definitions?.push(action);
+        record.actions.set(action.id, handler);
+      },
+      registerRoute: (route) => {
+        register();
+        const parts = route.path.split("/").slice(1);
+        const methods = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+        if (
+          !route.path.startsWith("/") ||
+          parts[0] === "ui" ||
+          !parts.length ||
+          parts.some((part) => !/^:?[a-zA-Z0-9_-]+$/.test(part)) ||
+          !methods.includes(route.method) ||
+          typeof route.handler !== "function" ||
+          (route.auth !== undefined &&
+            route.auth !== "admin" &&
+            route.auth !== "any")
+        )
+          throw new Error("Invalid plugin route");
+        const shape = (parts: string[]) =>
+          parts.map((part) => (part.startsWith(":") ? ":" : part)).join("/");
+        if (
+          record.routes.some(
+            (item) =>
+              item.route.method === route.method &&
+              shape(item.segments) === shape(parts),
+          )
+        )
+          throw new Error("Duplicate plugin route");
+        record.routes.push({ route, segments: parts });
+      },
+      registerUiSlot: (slot) => {
+        register();
+        if (
+          !slotNames.includes(slot.slot) ||
+          !/^[a-z][a-z0-9._-]{1,64}$/.test(slot.id) ||
+          !slot.label?.trim() ||
+          (slot.route && !/^\/(?!\/)[a-z0-9/_-]*$/.test(slot.route))
+        )
+          throw new Error("Invalid UI slot");
+        const key = slot.slot + ":" + slot.id;
+        const previous = this.slots.get(key);
+        if (previous && previous !== id)
+          throw new Error(`Duplicate UI slot: ${slot.id}`);
+        const index = record.slots.findIndex(
+          (item) => item.slot === slot.slot && item.id === slot.id,
+        );
+        if (index >= 0) record.slots[index] = slot;
+        else record.slots.push(slot);
+        this.slots.set(key, id);
+      },
+      registerSecret: (value) => {
+        register();
+        if (typeof value === "string" && value) record.secrets.push(value);
+      },
+      events: {
+        on: (pattern, handler) => {
+          register();
+          record.cleanup.push(this.events.on(pattern, handler));
+        },
+        emit: (type, payload) =>
+          record.active
+            ? this.events.emit({ type, payload, source: id })
+            : Promise.resolve(),
+      },
+      onDispose: (fn) => {
+        register();
+        record.cleanup.push(fn);
+      },
+    };
+    return {
+      ctx,
+      record,
+      seal: () => {
+        registering = false;
+      },
+    };
+  }
+
+  async dispose(id: string) {
+    const record = this.plugins.get(id);
+    if (!record) return;
+    record.active = false;
+    this.plugins.delete(id);
+    for (const [name, service] of this.services)
+      if (service.owner === id) this.services.delete(name);
+    for (const [key, owner] of this.slots)
+      if (owner === id) this.slots.delete(key);
+    for (const cleanup of record.cleanup.reverse()) {
+      try {
+        await cleanup();
+      } catch {
+        console.warn("Plugin cleanup failed:", id);
+      }
+    }
+  }
+
+  async close() {
+    for (const id of [...this.plugins.keys()].reverse()) await this.dispose(id);
+  }
+}

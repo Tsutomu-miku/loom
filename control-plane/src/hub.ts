@@ -13,6 +13,10 @@ import { packageRevision, Registry } from "./registry.js";
 import type { CatalogFilters } from "./registry.js";
 import { logs, runCommand } from "./runner.js";
 import { Redactor, secretValues } from "./secrets.js";
+import { Kernel } from "./kernel/kernel.js";
+import { PackInstallError } from "./kernel/pack-installer.js";
+import { runHost } from "./kernel/host-runner.js";
+import type { Tool } from "./registry.js";
 import { active, Store } from "./store.js";
 import type { Identity, Run, Status } from "./store.js";
 
@@ -28,6 +32,9 @@ export class HubError extends Error {
 
 export class Hub {
   readonly store: Store;
+  readonly kernel: Kernel;
+  private changing = false;
+  private routeCalls = 0;
   private readonly registry: Registry;
   private readonly shutdown = new AbortController();
   private readonly locks = new Map<string, Set<Promise<void>>>();
@@ -38,8 +45,18 @@ export class Hub {
   constructor(private readonly config: Config) {
     this.secrets = config.identities.map((entry) => entry.token);
     this.redact = new Redactor(this.secrets);
-    this.registry = new Registry(config.tools, this.redact);
+    this.registry = new Registry(this.redact);
     this.store = new Store(config.data, config.identities);
+    this.kernel = new Kernel(
+      config,
+      this.store,
+      (tools) => this.registry.replace(tools),
+      this.redact,
+    );
+  }
+
+  initialize() {
+    return this.kernel.start();
   }
 
   stop() {
@@ -49,6 +66,7 @@ export class Hub {
   async close() {
     this.stop();
     await Promise.allSettled(this.running);
+    await this.kernel.close();
     this.store.close();
   }
 
@@ -79,6 +97,12 @@ export class Hub {
       version: manifest.version,
       status: tool.status,
       execution_type: execution.type,
+      skills: tool.skills?.map(({ path, text }) => ({
+        path,
+        text: new Redactor([...this.secrets, ...(tool.secrets ?? [])]).text(
+          text,
+        ),
+      })),
     };
   }
 
@@ -91,9 +115,37 @@ export class Hub {
     };
   }
 
-  reload() {
-    this.registry.reload();
-    return { reloaded: true };
+  async reload() {
+    return this.changePlugins(async () => {
+      await this.kernel.reload();
+      return { reloaded: true };
+    });
+  }
+
+  async changePlugins<T>(change: () => Promise<T>) {
+    if (this.changing || this.running.size || this.routeCalls)
+      throw new HubError(409, "Wait for active work before changing plugins");
+    this.changing = true;
+    try {
+      return await change();
+    } catch (error) {
+      if (error instanceof HubError) throw error;
+      if (error instanceof PackInstallError)
+        throw new HubError(422, error.message);
+      throw new HubError(422, "Plugin profile could not be applied");
+    } finally {
+      this.changing = false;
+    }
+  }
+
+  async pluginRoute<T>(handle: () => Promise<T>) {
+    if (this.changing) throw new HubError(409, "Plugins are reloading");
+    this.routeCalls += 1;
+    try {
+      return await handle();
+    } finally {
+      this.routeCalls -= 1;
+    }
   }
 
   invoke(
@@ -102,11 +154,13 @@ export class Hub {
       fqn: string;
       input: JsonObject;
       dry_run: boolean;
+      confirmed?: boolean;
       reason?: string;
     },
   ) {
     if (this.shutdown.signal.aborted)
       throw new HubError(503, "Control plane is stopping");
+    if (this.changing) throw new HubError(409, "Plugins are reloading");
     const { action, manifest, tool } = this.find(identity, request.fqn);
     this.runnable(tool.status, action);
     if (
@@ -120,9 +174,10 @@ export class Hub {
     if (request.dry_run && !action.supports_dry_run)
       throw new HubError(422, "Action does not support dry_run");
     const input = structuredClone(request.input);
-    const config = this.settings(manifest.id, manifest.config_schema);
+    const config = this.settings(tool, manifest.id, manifest.config_schema);
     const secrets = [
       ...this.secrets,
+      ...(tool.secrets ?? []),
       ...secretValues(manifest.config_schema, config),
       ...secretValues(action.input_schema, input),
     ];
@@ -157,10 +212,13 @@ export class Hub {
     }
     const revision = this.currentRevision(tool.directory, tool.revision);
     const lock = this.lockKey(action, input);
+    const needsConfirmation = action.risk === "confirm" && !request.dry_run;
+    const confirmed =
+      needsConfirmation &&
+      identity.role === "human_admin" &&
+      request.confirmed === true;
     const status =
-      action.risk === "confirm" && !request.dry_run
-        ? "pending_approval"
-        : "queued";
+      needsConfirmation && !confirmed ? "pending_approval" : "queued";
     if (status === "queued") this.ensureAvailable(action, lock);
     const run: Run = {
       package_revision: revision,
@@ -174,8 +232,8 @@ export class Hub {
       created_at: new Date().toISOString(),
       started_at: null,
       finished_at: null,
-      approved_by: null,
-      decided_by: null,
+      approved_by: confirmed ? identity.actor : null,
+      decided_by: confirmed ? identity.actor : null,
       input: publicRedactor.value(input) as JsonObject,
       reason:
         request.reason === undefined
@@ -187,15 +245,7 @@ export class Hub {
       run,
     );
     if (status === "queued")
-      this.enqueue(
-        tool.directory,
-        revision,
-        action,
-        invocation,
-        config,
-        secrets,
-        lock,
-      );
+      this.enqueue(tool, revision, action, invocation, config, secrets, lock);
     return run;
   }
 
@@ -206,6 +256,7 @@ export class Hub {
     if (!approve) return this.store.decide(run, identity.actor, false);
     if (this.shutdown.signal.aborted)
       throw new HubError(503, "Control plane is stopping");
+    if (this.changing) throw new HubError(409, "Plugins are reloading");
     const { tool, action, manifest } = this.find(identity, run.action);
     this.runnable(tool.status, action);
     const { invocation, revision, config, mock } = this.store.job(runId);
@@ -214,7 +265,7 @@ export class Hub {
       mock !== this.config.mock ||
       !isDeepStrictEqual(
         config,
-        this.settings(manifest.id, manifest.config_schema),
+        this.settings(tool, manifest.id, manifest.config_schema),
       )
     ) {
       throw new HubError(
@@ -227,18 +278,11 @@ export class Hub {
     const updated = this.store.decide(run, identity.actor, true);
     const secrets = [
       ...this.secrets,
+      ...(tool.secrets ?? []),
       ...secretValues(manifest.config_schema, config),
       ...secretValues(action.input_schema, invocation.input),
     ];
-    this.enqueue(
-      tool.directory,
-      revision,
-      action,
-      invocation,
-      config,
-      secrets,
-      lock,
-    );
+    this.enqueue(tool, revision, action, invocation, config, secrets, lock);
     return updated;
   }
 
@@ -282,8 +326,14 @@ export class Hub {
     return entry;
   }
 
-  private settings(id: string, schema: JsonObject | undefined): JsonObject {
-    const config = structuredClone(this.config.toolConfig[id] ?? {});
+  private settings(
+    tool: Tool,
+    id: string,
+    schema: JsonObject | undefined,
+  ): JsonObject {
+    const config = structuredClone(
+      tool.config ?? this.config.toolConfig[id] ?? {},
+    );
     if (
       Object.keys(config).some((key) => !/^[a-z_][a-z0-9_]*$/.test(key)) ||
       validateValue(schema, config).length
@@ -308,8 +358,11 @@ export class Hub {
 
   private runnable(status: string, action: Action) {
     if (status !== "loaded") throw new HubError(409, "Tool is disabled");
-    if (action.execution.type !== "command")
-      throw new HubError(501, "Only command actions can run in M0");
+    if (action.execution.type === "http")
+      throw new HubError(
+        501,
+        "Only command and registered Host actions can run",
+      );
   }
 
   private lockKey(action: Action, input: JsonObject) {
@@ -348,7 +401,7 @@ export class Hub {
   }
 
   private enqueue(
-    directory: string,
+    tool: Tool,
     revision: string,
     action: Action,
     invocation: Invocation,
@@ -363,18 +416,30 @@ export class Hub {
     if (lock !== undefined && queue) this.locks.set(lock, queue);
     const job = Promise.allSettled(queue ?? []).then(async () => {
       try {
-        this.currentRevision(directory, revision);
+        this.currentRevision(tool.directory, revision);
         this.store.start(invocation.run_id);
-        const { status, result } = await runCommand({
-          data: this.config.data,
-          directory,
-          action,
-          invocation,
-          config,
-          secrets,
-          mock: this.config.mock,
-          shutdown: this.shutdown.signal,
-        });
+        const handler = tool.handlers?.get(action.id);
+        if (action.execution.type === "host" && !handler)
+          throw new Error("Missing Host action");
+        const { status, result } = handler
+          ? await runHost(
+              handler,
+              action,
+              invocation,
+              this.config.data,
+              secrets,
+              this.shutdown.signal,
+            )
+          : await runCommand({
+              data: this.config.data,
+              directory: tool.directory,
+              action,
+              invocation,
+              config,
+              secrets,
+              mock: this.config.mock,
+              shutdown: this.shutdown.signal,
+            });
         this.store.finish(invocation.run_id, status, result);
       } catch {
         this.store.finish(invocation.run_id, "failed", {

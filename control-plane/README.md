@@ -1,4 +1,4 @@
-# `control-plane/` — 控制面核心（待 Codex 实现）
+# `control-plane/` — 控制面核心
 
 本目录承载 `nas-hub` 的后端控制面、MCP Server 与 `nas-hub` CLI。
 
@@ -33,6 +33,7 @@
 | `NASHUB_HOST` / `NASHUB_PORT` | HTTP 监听地址和端口，默认 `127.0.0.1:3080`。 |
 | `NASHUB_TOOLS_DIR` | 工具目录，默认仓库下的 `tools/`。 |
 | `NASHUB_DATA_DIR` | 数据目录，默认仓库下的 `data/`。 |
+| `NASHUB_PROFILE_FILE` | 可选的本地 Profile 路径。相对插件包路径以 Profile 所在目录为基准。 |
 | `NASHUB_TOOL_CONFIG_FILE` | 由管理员维护的私有 JSON 文件路径，按工具 ID 配置，执行前按 `config_schema` 校验。 |
 | `NASHUB_MOCK` | 设为 `1` 时传给工具，用于离线冒烟和 CI。 |
 | `NASHUB_API_URL` / `NASHUB_TOKEN` | CLI 与 MCP 连接的 HTTP 地址与调用者 Token。 |
@@ -57,5 +58,14 @@
 | `POST /api/v1/drafts/validate` | 校验请求体中 `manifest` 字段包含的 YAML 文本。 |
 | `POST /api/v1/approvals/:run_id/approve` 或 `/reject` | 管理员审批。 |
 | `POST /api/v1/catalog/reload` | 管理员重新扫描本地清单。 |
+| `GET /api/v1/ui/manifest` | 读取 Profile 和活跃 UI Slot。 |
+| `GET /api/v1/packs`、`GET /api/v1/plugins` | 查看启停状态和加载错误。 |
+| `POST /api/v1/packs/:id/toggle`、`POST /api/v1/plugins/:id/toggle` | 管理员提交 `{ "enabled": true }` 或 `false`。 |
+| `POST /api/v1/plugins/reload` | 管理员重新加载 Profile。 |
+| `/api/v1/p/:pluginId/*` | 派发插件路由，默认要求管理员。浏览器用短期 Cookie 加载该插件声明的 UI 资产。 |
 
 M0 支持 `command` 动作执行、脚本环境变量以及 stdio MCP。配置以私有运维文件形式提供，任务回调令牌随通知和事件接入实现。
+
+微内核同时运行进程内的 `host` 动作，继续复用目录、风控、队列、日志与运行记录。仅装配由管理员信任的本地代码。Host 插件与控制面共享 Node 进程，超时依靠插件响应 `AbortSignal`；L2 UI 模块与工作台同源。安装和卸载时应在代码中配对注册与清理。
+
+Pack 和插件启停会原子写入显式 Profile 或 `data/profile.yaml`。切换期间若仍有运行或插件请求，服务返回 HTTP 409，待其完成后可重试。SQLite 存储插件隔离的加密 KV，备份时保留现有 `data/db/run-key` 及 Profile。

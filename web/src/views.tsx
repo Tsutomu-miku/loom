@@ -1,3 +1,5 @@
+import { reconcileRunRows } from "./run-rows";
+import { useLocale } from "./locale";
 import {
   Box,
   ChevronLeft,
@@ -15,6 +17,11 @@ import { duration, since } from "./data";
 import { Badge, JsonView, Tag, statusLabel } from "./panels";
 
 export const kinds = ["script", "service", "adapter"] as const;
+const kindNames: Record<Kind, string> = {
+  script: "脚本",
+  service: "服务",
+  adapter: "适配器",
+};
 const statuses = [
   "queued",
   "running",
@@ -41,60 +48,62 @@ function externalUrl(value: string | undefined) {
 }
 
 export function Catalog({
-  api,
   all,
-  version,
   onOpen,
+  onManage,
+  localize,
 }: {
-  api: Api;
   all: Tool[];
-  version: number;
-  onOpen: (tool: Tool) => void;
+  onOpen: (tool: Tool, action?: string) => void;
+  onManage: () => void;
+  localize: (text: string, toolId: string) => string;
 }) {
+  const { t, locale } = useLocale();
   const [keyword, setKeyword] = useState("");
   const [kind, setKind] = useState<Kind | "">("");
   const [tag, setTag] = useState("");
-  const [result, setResult] = useState<Tool[]>();
-  const [error, setError] = useState("");
-  const hasFilters = Boolean(kind || keyword.trim() || tag);
+  const search = keyword.trim().toLowerCase();
   const tags = [...new Set(all.flatMap((tool) => tool.tags))].sort();
-  useEffect(() => {
-    if (!hasFilters) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void api
-        .catalog({ keyword: keyword.trim(), kind, tag }, controller.signal)
-        .then((value) => {
-          setResult(value);
-          setError("");
-        })
-        .catch((error: unknown) => {
-          if (!controller.signal.aborted) setError(errorMessage(error));
-        });
-    }, 180);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [api, kind, keyword, tag, version, hasFilters]);
-  const tools = hasFilters ? result : all;
+  const tools = all.filter(
+    (tool) =>
+      (!kind || tool.kind === kind) &&
+      (!tag || tool.tags.includes(tag)) &&
+      (!search ||
+        [
+          tool.id,
+          tool.name,
+          tool.description ?? "",
+          ...tool.tags,
+          ...tool.actions.flatMap((action) => [
+            action.id,
+            action.fqn,
+            action.name,
+            action.description,
+          ]),
+        ].some((term) =>
+          [term, localize(term, tool.id)].some((label) =>
+            label.toLowerCase().includes(search),
+          ),
+        )),
+  );
+  const unconfigured = !all.some((tool) => tool.status === "loaded");
   return (
     <>
       <div className="view-head">
-        <h1>能力目录</h1>
-        <p>管理托管工具，查看动作并发起运行。</p>
+        <h1>{t("能力目录")}</h1>
+        <p>{t("管理托管工具，查看动作并发起运行。")}</p>
       </div>
       <div className="filter-bar">
         <label className="search-box">
           <Search size={14} />
           <input
-            aria-label="搜索能力"
+            aria-label={t("搜索能力")}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
-            placeholder="搜索名称、动作或标签"
+            placeholder={t("搜索名称、动作或标签")}
           />
         </label>
-        <div className="segment" aria-label="工具类型" role="group">
+        <div className="segment" aria-label={t("工具类型")} role="group">
           {(["", ...kinds] as const).map((value) => (
             <button
               type="button"
@@ -102,30 +111,28 @@ export function Catalog({
               aria-pressed={kind === value}
               onClick={() => setKind(value)}
             >
-              {value || "全部类型"}
+              {t(value ? kindNames[value] : "全部类型")}
             </button>
           ))}
         </div>
         <select
-          aria-label="标签"
+          aria-label={t("标签")}
           value={tag}
           onChange={(event) => setTag(event.target.value)}
         >
-          <option value="">全部标签</option>
+          <option value="">{t("全部标签")}</option>
           {tags.map((value) => (
             <option key={value}>{value}</option>
           ))}
         </select>
       </div>
-      {error && hasFilters && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
+      {unconfigured && !!tools.length && (
+        <button className="button" type="button" onClick={onManage}>
+          {t("前往插件管理启用插件包")}
+        </button>
       )}
-      {tools === undefined ? (
-        <div className="empty">正在筛选…</div>
-      ) : tools.length ? (
-        <ul className="records" aria-label="托管工具">
+      {tools.length ? (
+        <ul className="records" aria-label={t("已安装能力")}>
           {tools.map((tool) => {
             const url =
               tool.ui?.mode === "link" ? externalUrl(tool.ui.url) : undefined;
@@ -139,14 +146,18 @@ export function Catalog({
                 >
                   <Badge value={tool.status} />
                   <span className="record-identity">
-                    <strong>{tool.name}</strong>
+                    <strong>{localize(tool.name, tool.id)}</strong>
                     <span className="muted mono">{tool.id}</span>
                   </span>
                 </button>
                 <div className="record-meta">
-                  {tool.kind && <Tag>{tool.kind}</Tag>}
+                  {tool.kind && <Tag>{t(kindNames[tool.kind])}</Tag>}
                   <span className="mono">{tool.version}</span>
-                  <span>{tool.actions.length} 个动作</span>
+                  <span>
+                    {locale === "en"
+                      ? `${tool.actions.length} ${tool.actions.length === 1 ? "action" : "actions"}`
+                      : `${tool.actions.length} 个动作`}
+                  </span>
                   <span className="catalog-tags">
                     {tool.tags.map((item) => (
                       <Tag key={item}>{item}</Tag>
@@ -158,13 +169,31 @@ export function Catalog({
                       target="_blank"
                       rel="noreferrer"
                       className="icon-button"
-                      title="打开工具"
-                      aria-label={tool.ui?.label ?? "打开工具"}
+                      title={t("打开工具")}
+                      aria-label={
+                        tool.ui?.label
+                          ? localize(tool.ui.label, tool.id)
+                          : t("打开工具")
+                      }
                     >
                       <ExternalLink />
                     </a>
                   )}
                 </div>
+                {!!tool.actions.length && (
+                  <div className="catalog-actions">
+                    {tool.actions.map((action) => (
+                      <button
+                        type="button"
+                        className="button"
+                        key={action.id}
+                        onClick={() => onOpen(tool, action.id)}
+                      >
+                        {localize(action.name, tool.id)}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {!!tool.errors.length && (
                   <ul className="catalog-errors">
                     {tool.errors.map((item, i) => (
@@ -179,7 +208,12 @@ export function Catalog({
       ) : (
         <div className="empty">
           <Box />
-          没有符合条件的工具
+          {t(unconfigured ? "当前没有启用的工具" : "没有符合条件的工具")}
+          {unconfigured && (
+            <button className="button" type="button" onClick={onManage}>
+              {t("前往插件管理启用插件包")}
+            </button>
+          )}
         </div>
       )}
     </>
@@ -191,18 +225,31 @@ export function Runs({
   tools,
   version,
   selected,
+  liveRun,
   onSelect,
+  localize,
 }: {
   api: Api;
   tools: Tool[];
   version: number;
   selected?: string;
+  liveRun?: Run;
   onSelect: (run: Run) => void;
+  localize: (text: string, toolId: string) => string;
 }) {
+  const { t, locale } = useLocale();
   const [status, setStatus] = useState("");
   const [tool, setTool] = useState("");
   const [offset, setOffset] = useState(0);
-  const [runs, setRuns] = useState<Run[]>();
+  const [loaded, setRuns] = useState<Run[]>();
+  const runs = reconcileRunRows(loaded, liveRun, status);
+  useEffect(() => {
+    if (
+      liveRun &&
+      ["succeeded", "failed", "timed_out", "rejected"].includes(liveRun.status)
+    )
+      setRuns((rows) => reconcileRunRows(rows, liveRun, status));
+  }, [liveRun, status]);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
@@ -227,37 +274,37 @@ export function Runs({
   return (
     <>
       <div className="view-head">
-        <h1>运行历史</h1>
-        <p>选择记录，回放输出和执行日志。</p>
+        <h1>{t("运行记录")}</h1>
+        <p>{t("选择记录，回放输出和执行日志。")}</p>
       </div>
       <div className="filter-bar">
         <select
-          aria-label="运行状态"
+          aria-label={t("运行状态")}
           value={status}
           onChange={(event) => {
             setOffset(0);
             setStatus(event.target.value);
           }}
         >
-          <option value="">全部状态</option>
+          <option value="">{t("全部状态")}</option>
           {statuses.map((value) => (
             <option key={value} value={value}>
-              {statusLabel(value)}
+              {statusLabel(value, t)}
             </option>
           ))}
         </select>
         <select
-          aria-label="按工具筛选"
+          aria-label={t("按工具筛选")}
           value={tool}
           onChange={(event) => {
             setOffset(0);
             setTool(event.target.value);
           }}
         >
-          <option value="">所有工具</option>
+          <option value="">{t("所有工具")}</option>
           {tools.map((value) => (
             <option key={value.id} value={value.id}>
-              {value.name}
+              {localize(value.name, value.id)}
             </option>
           ))}
         </select>
@@ -265,8 +312,8 @@ export function Runs({
           <button
             className="icon-button"
             type="button"
-            title="上一页"
-            aria-label="上一页"
+            title={t("上一页")}
+            aria-label={t("上一页")}
             disabled={!offset}
             onClick={() => setOffset(offset - pageSize)}
           >
@@ -275,8 +322,8 @@ export function Runs({
           <button
             className="icon-button"
             type="button"
-            title="下一页"
-            aria-label="下一页"
+            title={t("下一页")}
+            aria-label={t("下一页")}
             disabled={runs?.length !== pageSize}
             onClick={() => setOffset(offset + pageSize)}
           >
@@ -286,13 +333,13 @@ export function Runs({
       </div>
       {error && (
         <p className="notice error" role="alert">
-          {error}
+          {t(error)}
         </p>
       )}
       {!runs ? (
-        <div className="empty">正在读取运行记录…</div>
+        <div className="empty">{t("正在读取运行记录…")}</div>
       ) : runs.length ? (
-        <ul className="records" aria-label="运行记录">
+        <ul className="records" aria-label={t("运行记录")}>
           {runs.map((run) => (
             <li key={run.run_id}>
               <button
@@ -310,9 +357,11 @@ export function Runs({
                 </span>
                 <span className="record-meta">
                   <Tag>{run.actor}</Tag>
-                  {run.dry_run && <Tag>dry_run</Tag>}
+                  {run.dry_run && <Tag>{t("预演")}</Tag>}
                   <span className="mono">{duration(run)}</span>
-                  <span title={run.created_at}>{since(run.created_at)}</span>
+                  <span title={run.created_at}>
+                    {since(run.created_at, locale)}
+                  </span>
                 </span>
               </button>
             </li>
@@ -321,7 +370,7 @@ export function Runs({
       ) : (
         <div className="empty">
           <History />
-          没有符合条件的运行记录
+          {t("没有符合条件的运行记录")}
         </div>
       )}
     </>
@@ -341,16 +390,17 @@ export function Approvals({
   onSelect: (run: Run) => void;
   onDecide: (run: Run, decision: "approve" | "reject") => void;
 }) {
+  const { t, locale } = useLocale();
   const pending = runs.find((run) => run.run_id === current) ?? runs[0];
   return (
     <>
       <div className="view-head">
-        <h1>审批队列</h1>
-        <p>审阅等待管理员确认的执行请求。</p>
+        <h1>{t("审批队列")}</h1>
+        <p>{t("审阅等待管理员确认的执行请求。")}</p>
       </div>
       {pending ? (
         <div className="approval-grid">
-          <ul className="records" aria-label="待审批的运行">
+          <ul className="records" aria-label={t("待审批的运行")}>
             {runs.map((run) => (
               <li key={run.run_id}>
                 <button
@@ -362,34 +412,34 @@ export function Approvals({
                   <strong className="mono">{run.action}</strong>
                   <span>
                     <Tag>{run.actor}</Tag>
-                    <span>{since(run.created_at)}</span>
+                    <span>{since(run.created_at, locale)}</span>
                   </span>
                 </button>
               </li>
             ))}
           </ul>
-          <section className="approval-detail" aria-label="审批详情">
+          <section className="approval-detail" aria-label={t("审批详情")}>
             <header>
               <ShieldAlert size={15} />
-              等待人工确认执行
+              {t("等待人工确认执行")}
               <Badge value={pending.risk} />
             </header>
             <div className="approval-body">
               <dl className="metadata">
-                <dt>发起者</dt>
+                <dt>{t("发起者")}</dt>
                 <dd className="mono">{pending.actor}</dd>
                 <dt>Run ID</dt>
                 <dd className="mono break-all">{pending.run_id}</dd>
-                <dt>工具包摘要</dt>
+                <dt>{t("工具包摘要")}</dt>
                 <dd className="mono break-all">
                   {pending.package_revision
                     ? `sha256:${pending.package_revision}`
                     : "—"}
                 </dd>
-                <dt>理由</dt>
+                <dt>{t("理由")}</dt>
                 <dd>{pending.reason || "—"}</dd>
               </dl>
-              <h2>输入参数</h2>
+              <h2>{t("输入参数")}</h2>
               <JsonView data={pending.input} />
             </div>
             <footer>
@@ -399,7 +449,7 @@ export function Approvals({
                 disabled={busy}
                 onClick={() => onDecide(pending, "reject")}
               >
-                Reject
+                {t("拒绝")}
               </button>
               <button
                 className="primary"
@@ -407,7 +457,7 @@ export function Approvals({
                 disabled={busy}
                 onClick={() => onDecide(pending, "approve")}
               >
-                Approve &amp; Execute
+                {t("批准并执行")}
               </button>
             </footer>
           </section>
@@ -415,7 +465,7 @@ export function Approvals({
       ) : (
         <div className="empty">
           <ShieldCheck />
-          当前没有待审批的高风险请求
+          {t("当前没有待审批的高风险请求")}
         </div>
       )}
     </>

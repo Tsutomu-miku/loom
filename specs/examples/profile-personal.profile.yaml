@@ -10,7 +10,7 @@ packs:
       nas-status:
         enabled: true
         config:
-          node_label: "QNAP · 192.168.31.82"
+          node_label: "NAS · 局域网"
   - id: "pack-subscriptions"
     source: "./packs/subscriptions"
     enabled: true

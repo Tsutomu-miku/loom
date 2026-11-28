@@ -1,7 +1,7 @@
 # nas-hub
 
-> **个人 NAS 能力控制面（Personal NAS Capability Control Plane）**  
-> 万物皆可托管，统一面向人类与 AI Agent 暴露「发现、执行、调度、审计与通知」能力。
+> **面向人类与 AI Agent 的插件化工作台**
+> 通过统一的能力契约发现、执行和审计本地工具。NAS 运维和个人订阅是可独立启停的两个插件包。
 
 ---
 
@@ -14,7 +14,7 @@ NAS 上往往同时存在三类不断增长的需求：
 
 ## M0 本地运行
 
-需要 Node.js 24 和 pnpm 10。在仓库根目录执行以下命令，以离线模拟模式启动控制面。
+需要 Node.js 24、pnpm 10 和 Git。在仓库根目录执行以下命令，以离线模拟模式启动控制面。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -25,19 +25,21 @@ export NASHUB_AGENTS="$(node -p 'JSON.stringify([{name:"local", token:process.en
 NASHUB_MOCK=1 pnpm start
 ```
 
-在另一个终端让 `NASHUB_TOKEN` 使用刚生成的 Agent Token，再运行下列命令。
+先安装需要的插件包。在另一个终端让 `NASHUB_TOKEN` 使用刚生成的 Agent Token，再运行下列命令。
 
 ```bash
 pnpm --silent nas-hub catalog --json
-pnpm --silent nas-hub describe docker-update-check.check_updates --json
-pnpm --silent nas-hub run docker-update-check.check_updates --input '{"stack":"media"}' --json
+pnpm --silent nas-hub describe docker-manager.check_updates --json
+pnpm --silent nas-hub run docker-manager.check_updates --input '{"stack":"media"}' --json
 # 将上一步返回的 run_id 保存到 RUN_ID
 pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 ```
 
-控制面默认监听 `127.0.0.1:3080`，数据保存在 `data/`。MCP 客户端可将 `node /path/to/nas-hub/control-plane/dist/cli.js mcp` 配为 stdio 服务，并在该进程设置 `NASHUB_API_URL` 与 `NASHUB_TOKEN`。MCP 与 CLI 共用 HTTP 鉴权、审批和运行记录。参见[配置与接口](control-plane/README.md)及 [Docker 镜像只读检查](tools/docker-update-check/README.md)。
+控制面默认监听 `127.0.0.1:3080`，数据保存在 `data/`。MCP 客户端可将 `node /path/to/nas-hub/control-plane/dist/cli.js mcp` 配为 stdio 服务，并在该进程设置 `NASHUB_API_URL` 与 `NASHUB_TOKEN`。MCP 与 CLI 共用 HTTP 鉴权、审批和运行记录。参见[配置与接口](control-plane/README.md)。
 
 本地验证命令为 `pnpm typecheck`、`pnpm lint` 和 `pnpm test`。Web 控制台与 API 共用端口。打开该地址的根路径，使用管理员 Token 登录。
+
+默认 Profile 从空工作台启动。登录后进入「插件管理 → 安装插件包」，分别选择本地独立 Git 仓库 `../hub-pack-nas` 或 `../hub-pack-subscriptions`。Git 快照写入 `data/installed-packs/`，来源与提交写入 `data/profile.yaml`。管理员可在同一页面更新、启停或卸载。现有 `tools/` 工作目录仍支持历史工具契约。
 
 ---
 
@@ -50,7 +52,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
    - **人类**：统一 Web 控制台自动渲染参数表单、实时日志、定时调度、审批队列，并为有状态小应用提供导航/嵌入入口；
    - **Agent**：控制面自动提供两级发现的 **MCP Server** 与 **CLI**，告别「让 Agent 盲猜端口和 SSH 翻文件」。
 3. **独立于单一 Agent，严格隔离权限边界**  
-   `nas-hub` 是独立常驻的 NAS 控制面，而非 DSH 插件。AI Agent 永远通过受控 Action 与权限策略（`read` / `write` / `confirm`）间接操作 NAS，不向 AI 运行容器暴露宿主机 `docker.sock`。
+   工作台可独立运行。Agent 通过受控 Action 和风险策略（`read` / `write` / `confirm`）操作业务；NAS 运行环境中的宿主机 `docker.sock` 保持在 Agent 容器外。
 
 ---
 
@@ -61,8 +63,6 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`AGENTS.md`](AGENTS.md) | 面向 Codex / AI 开发者的工程契约、边界约束、质量门禁与提交流程 |
 | [`plans/codex-kickoff.md`](plans/codex-kickoff.md) | Codex M0 实施启动手册：推荐技术栈、编码顺序与验收标准 |
 | [`plans/codex-microkernel-kickoff.md`](plans/codex-microkernel-kickoff.md) | Codex 微内核与双端插件本地交付手册（Pi 风格，含双 Pack 验证） |
-| [`plans/codex-plugin-redesign-kickoff.md`](plans/codex-plugin-redesign-kickoff.md) | Codex 独立插件仓库拆分与 Docker 更新管理重设计实施手册 |
-| [`plans/codex-docker-manager-v2-kickoff.md`](plans/codex-docker-manager-v2-kickoff.md) | Codex「Docker 更新管理」插件极简版瘦身重构实施手册（Compose + 独立容器统一） |
 | [`docs/01-vision-and-requirements.md`](docs/01-vision-and-requirements.md) | 完整需求梳理、能力分层、非目标边界与优先级矩阵 |
 | [`docs/02-architecture.md`](docs/02-architecture.md) | 总体架构图、核心模块划分、技术栈决策（ADR）与数据流 |
 | [`docs/03-capability-contract.md`](docs/03-capability-contract.md) | 「万物皆可托管」核心协议：Manifest、3 种工具形态、Action Schema、风险分级与生命周期 |
@@ -73,8 +73,6 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`docs/08-roadmap-and-milestones.md`](docs/08-roadmap-and-milestones.md) | 分阶段里程碑（M0 → M4）与可量化验收用例 |
 | [`docs/09-web-ui-design.md`](docs/09-web-ui-design.md) | Web 控制台视觉与交互设计方案（Multica / Orca 风格，含可交互参考原型） |
 | [`docs/10-microkernel-and-plugin-system.md`](docs/10-microkernel-and-plugin-system.md) | Pi 风格微内核与「万物皆插件」架构规范（Plugin / Pack / Profile / UI Slots） |
-| [`docs/11-docker-plugin-and-repo-split.md`](docs/11-docker-plugin-and-repo-split.md) | 独立插件仓库架构、外部包安装器与 Docker 更新管理一屏重设计 |
-| [`docs/12-docker-manager-v2-architecture.md`](docs/12-docker-manager-v2-architecture.md) | 「Docker 更新管理」插件极简版架构：单一 Host Agent、Compose + 独立容器统一、代理拉取、永不删旧镜像与手动切回旧版 |
 | [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event` / `plugin` / `pack` / `profile`）与示例清单 |
 
 ---
@@ -88,8 +86,8 @@ nas-hub/
 ├── plans/          # 面向 Codex 的实施启动手册与阶段计划
 ├── control-plane/  # 控制面后端（注册中心、执行器、调度、通知、事件、MCP Server、CLI）
 ├── web/            # 统一 Web 控制台（目录、Schema 动态表单、日志、审批、应用聚合）
-├── tools/          # 托管工具、工作流与现有服务适配器（目录即工具）
-└── deploy/         # QNAP NAS 部署模板（Docker Compose、目录映射、备份策略）
+├── profiles/       # 实例默认装配
+└── tools/          # 可选的旧版工具安装目录
 ```
 
 ---
@@ -101,3 +99,5 @@ nas-hub/
 - **M2（Agent 双向闭环）**：AI 生成新工具草稿 → 人工审阅与 `dry_run` → 一键纳管上线；DSH / Codex / Multica 接入统一 MCP。
 - **M3（绞杀 MoviePilot 起步）**：现有服务适配器（`qBittorrent` / `Jellyfin`）+ 轻量事件联动 + 第 1~2 个独立媒体小工具上线替换。
 - **M4（扩展生态）**：白名单受控 Docker 升级、有状态独立应用（如订阅/账单）导航与通知打通、持续按需拆分剩余能力。
+
+QNAP 常驻安装参见 [QNAP 部署说明](deploy/qnap/README.md)。NAS 运维和订阅管理分别由 [NAS Pack](https://github.com/Tsutomu-miku/hub-pack-nas) 与 [Subscriptions Pack](https://github.com/Tsutomu-miku/hub-pack-subscriptions) 提供。

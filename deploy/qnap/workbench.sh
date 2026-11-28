@@ -1,0 +1,52 @@
+#!/bin/sh
+set -eu
+umask 077
+
+root=${1:?Specify the persistent NAS Hub runtime directory}
+test -x /usr/bin/flock
+test -r "$root/secrets/admin.token"
+test -r "$root/secrets/tool-config.json"
+mkdir -p "$root/data" "$root/logs"
+
+exec 9>"$root/workbench.lock"
+/usr/bin/flock -n 9 || exit 0
+printf '%s\n' "$$" > "$root/workbench.pid"
+exec >>"$root/logs/workbench.log" 2>&1
+
+export NASHUB_ADMIN_TOKEN="$(cat "$root/secrets/admin.token")"
+export NASHUB_TOOL_CONFIG_FILE="$root/secrets/tool-config.json"
+export NASHUB_DATA_DIR="$root/data"
+export NASHUB_HOST="${NASHUB_HOST:-0.0.0.0}"
+export NASHUB_PORT="${NASHUB_PORT:-3090}"
+export NO_PROXY="${NO_PROXY:+$NO_PROXY,}nas-docker-agent,debian-runtime,127.0.0.1,localhost"
+export no_proxy="$NO_PROXY"
+child=
+stop() {
+  trap - TERM INT
+  if [ -n "$child" ]; then
+    kill -TERM "$child" 2>/dev/null || true
+    wait "$child" 2>/dev/null || true
+  fi
+  rm -f "$root/workbench.pid"
+  exit 0
+}
+trap stop TERM INT
+
+while :; do
+  if [ -r "$root/current/control-plane/dist/index.js" ]; then
+    (
+      cd "$root/current"
+      exec node --disable-warning=ExperimentalWarning control-plane/dist/index.js
+    ) &
+    child=$!
+    if wait "$child"; then status=0; else status=$?; fi
+    child=
+    printf '%s Workbench exited (%s). Restarting shortly.\n' "$(date -u +%FT%TZ)" "$status"
+  else
+    printf '%s Workbench release is unavailable. Retrying shortly.\n' "$(date -u +%FT%TZ)"
+  fi
+  sleep 3 &
+  child=$!
+  wait "$child" || true
+  child=
+done

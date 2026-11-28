@@ -9,7 +9,7 @@ import type { ToolName } from "./protocol.js";
 
 const help = `nas-hub catalog [--tag <tag>] [--kind <kind>] [--query <keyword>] [--enabled true|false]
 nas-hub describe <tool.action>
-nas-hub run <tool.action> [--input <json>] [--dry-run] [--reason <text>]
+nas-hub run <tool.action> [--input <json>] [--dry-run] [--yes] [--reason <text>]
 nas-hub runs get <run_id> [--logs] [--log-offset <n>] [--log-limit <n>]
 nas-hub runs list [--tool <tool_id>] [--action <tool.action>] [--status <status>] [--limit <n>] [--offset <n>]
 nas-hub validate <manifest.yaml>
@@ -32,6 +32,7 @@ try {
       enabled: { type: "string" },
       input: { type: "string" },
       "dry-run": { type: "boolean" },
+      yes: { type: "boolean" },
       reason: { type: "string" },
       logs: { type: "boolean" },
       "log-offset": { type: "string" },
@@ -88,6 +89,7 @@ try {
           fqn: arg,
           input,
           dry_run: values["dry-run"],
+          confirmed: values.yes,
           reason: values.reason,
         });
         break;

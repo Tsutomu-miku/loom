@@ -111,14 +111,18 @@ export function duration(run: Run | undefined): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
-const relativeTime = new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto" });
-export function since(value: string) {
+const relativeTime = {
+  "zh-CN": new Intl.RelativeTimeFormat("zh-CN", { numeric: "auto" }),
+  en: new Intl.RelativeTimeFormat("en", { numeric: "auto" }),
+};
+export function since(value: string, locale: keyof typeof relativeTime) {
+  const formatter = relativeTime[locale];
   const seconds = Math.round((Date.parse(value) - Date.now()) / 1000);
   if (!Number.isFinite(seconds)) return "—";
-  if (Math.abs(seconds) < 60) return relativeTime.format(seconds, "second");
+  if (Math.abs(seconds) < 60) return formatter.format(seconds, "second");
   if (Math.abs(seconds) < 3600)
-    return relativeTime.format(Math.round(seconds / 60), "minute");
+    return formatter.format(Math.round(seconds / 60), "minute");
   if (Math.abs(seconds) < 86400)
-    return relativeTime.format(Math.round(seconds / 3600), "hour");
-  return relativeTime.format(Math.round(seconds / 86400), "day");
+    return formatter.format(Math.round(seconds / 3600), "hour");
+  return formatter.format(Math.round(seconds / 86400), "day");
 }

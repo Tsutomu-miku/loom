@@ -1,0 +1,107 @@
+import type { Tool, UiManifest } from "./api";
+import { localizePack } from "./locale";
+import type { Locale } from "./locale";
+import { extensionUrl, findSlots, isLocalRoute } from "./slots";
+
+interface NavItem {
+  id: string;
+  label: string;
+  href: string;
+  external?: boolean;
+  icon?: string;
+  tool?: string;
+}
+
+export function toolPath(tool: string, action?: string) {
+  return `/capabilities/${tool}${action ? `/${action}` : ""}`;
+}
+
+export function workspaceNavigation(
+  manifest: UiManifest | undefined,
+  tools: Tool[] | undefined,
+  locale: Locale,
+  t: (text: string) => string,
+) {
+  if (!manifest) return { installed: [], system: [] };
+  const groups = new Map<
+    string,
+    { key: string; label: string; order: number; items: NavItem[] }
+  >();
+  const entries = new Map<string, NavItem>();
+  const packs = new Map(
+    manifest.packs
+      .filter((pack) => pack.enabled)
+      .flatMap((pack) => pack.plugins.map((id) => [id, pack] as const)),
+  );
+  const pages = findSlots(manifest, "page");
+
+  for (const { plugin, slot } of [
+    ...findSlots(manifest, "sidebar.nav"),
+    ...pages,
+  ]) {
+    const key = plugin.builtin ? (slot.route ?? slot.id) : plugin.id;
+    if (entries.has(key)) continue;
+    const page =
+      plugin.ui.mode === "module" || plugin.ui.mode === "embed"
+        ? (pages.find(
+            (item) =>
+              item.plugin.id === plugin.id && item.slot.route === slot.route,
+          ) ?? pages.find((item) => item.plugin.id === plugin.id))
+        : undefined;
+    const external =
+      plugin.ui.mode === "link" ? extensionUrl(plugin.ui.url) : undefined;
+    const path = page?.slot.route ?? slot.route;
+    const href = external ?? (isLocalRoute(path) ? path : undefined);
+    if (!href || (!plugin.builtin && plugin.ui.mode === "module" && !page))
+      continue;
+    const label = plugin.builtin
+      ? t(slot.label)
+      : localizePack(
+          locale,
+          page?.slot.label ?? slot.label,
+          packs.get(plugin.id),
+        );
+    entries.set(key, {
+      id: key,
+      label,
+      href,
+      icon: slot.icon,
+      external: !!external,
+    });
+  }
+  for (const tool of tools ?? []) {
+    if (
+      entries.has(tool.id) ||
+      tool.status !== "loaded" ||
+      !tool.actions.length
+    )
+      continue;
+    entries.set(tool.id, {
+      id: tool.id,
+      tool: tool.id,
+      label: localizePack(locale, tool.name, packs.get(tool.id)),
+      href: toolPath(tool.id, tool.actions[0]?.id),
+    });
+  }
+  const system: NavItem[] = [];
+  for (const item of entries.values()) {
+    if (item.id.startsWith("/")) {
+      system.push(item);
+      continue;
+    }
+    const pack = packs.get(item.id);
+    const key = pack?.id ?? "standalone";
+    const group = groups.get(key) ?? {
+      key,
+      label: pack ? localizePack(locale, pack.name, pack) : t("独立插件"),
+      order: pack?.ui_group?.order ?? 100,
+      items: [],
+    };
+    group.items.push(item);
+    groups.set(key, group);
+  }
+  return {
+    installed: [...groups.values()].sort((a, b) => a.order - b.order),
+    system,
+  };
+}

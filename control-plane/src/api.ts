@@ -6,6 +6,7 @@ import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Config } from "./config.js";
 import { Hub, HubError } from "./hub.js";
+import { registerPluginHttp } from "./kernel/http.js";
 import {
   catalogSchema,
   describeSchema,
@@ -76,7 +77,7 @@ export function createServer(config: Config) {
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader(
           "Content-Security-Policy",
-          "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+          "default-src 'self'; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         );
       },
     });
@@ -91,6 +92,8 @@ export function createServer(config: Config) {
       return reply.code(404).send({ error: "Route not found" });
     });
   }
+  registerPluginHttp(app, hub, identity);
+  app.addHook("onReady", () => hub.initialize());
   app.get("/health", () => ({ ok: true }));
   app.get("/api/v1/catalog", (request, reply) => {
     const actor = identity(request);

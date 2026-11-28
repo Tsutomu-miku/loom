@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import { ChevronDown } from "lucide-react";
 import { isRecord } from "./api";
 import type { Contract, Json, Schema } from "./api";
@@ -146,6 +147,8 @@ export function SchemaForm({
   onChange,
   onDryRun,
   onPreset,
+  submit,
+  localize,
 }: {
   contract: Contract;
   draft: Draft;
@@ -154,24 +157,27 @@ export function SchemaForm({
   onChange: (key: string, value: string | boolean) => void;
   onDryRun: (value: boolean) => void;
   onPreset: (input: Json) => void;
+  submit: React.ReactNode;
+  localize: (text: string) => string;
 }) {
+  const { t } = useLocale();
   const fields = fieldEntries(contract.input_schema);
   const canUseJson =
     !fields.length && contract.input_schema?.additionalProperties !== false;
   return (
-    <div className="schema-bar" aria-label="动作参数">
+    <div className="schema-bar" role="group" aria-label={t("动作参数")}>
       {fields.map(([key, schema]) => {
         const id = `input-${key}`;
         const value = Object.hasOwn(draft, key) ? draft[key] : undefined;
         const error = Object.hasOwn(errors, key) ? errors[key] : undefined;
-        const label = schema.title ?? key;
+        const label = localize(schema.title ?? key);
         const choice = schema.enum;
         const stringValue = typeof value === "string" ? value : "";
         const attributes = {
           id,
           "aria-invalid": !!error,
           "aria-describedby": error ? `${id}-error` : undefined,
-          title: schema.description,
+          title: schema.description && localize(schema.description),
           value: stringValue,
           onChange: (
             event: React.ChangeEvent<
@@ -213,7 +219,7 @@ export function SchemaForm({
                 ) : choice ? (
                   <span className="select-wrap">
                     <select {...attributes}>
-                      <option value="">选择</option>
+                      <option value="">{t("选择")}</option>
                       {choice.map((item, index) => (
                         <option key={index} value={index}>
                           {String(item)}
@@ -254,7 +260,7 @@ export function SchemaForm({
             )}
             {error && (
               <small className="field-error" id={`${id}-error`}>
-                {error}
+                {t(error)}
               </small>
             )}
           </div>
@@ -262,7 +268,7 @@ export function SchemaForm({
       })}
       {canUseJson && (
         <div className="field">
-          <label htmlFor="input-json">参数 JSON</label>
+          <label htmlFor="input-json">{t("参数 JSON")}</label>
           <textarea
             id="input-json"
             className="mono"
@@ -273,31 +279,34 @@ export function SchemaForm({
             value={String(draft[""] ?? "")}
             onChange={(event) => onChange("", event.target.value)}
           />
-          {errors[""] && <small className="field-error">{errors[""]}</small>}
+          {errors[""] && <small className="field-error">{t(errors[""])}</small>}
         </div>
       )}
       {!fields.length && !canUseJson && !contract.supports_dry_run && (
-        <span className="muted">此动作无需参数</span>
+        <span className="muted">{t("此动作无需参数")}</span>
       )}
       {!!contract.examples?.length && (
         <div className="field examples">
-          <span className="field-label">预设</span>
-          <div className="segment" role="group" aria-label="参数预设">
+          <span className="field-label">{t("预设")}</span>
+          <div className="segment" role="group" aria-label={t("参数预设")}>
             {contract.examples.map((example, index) => (
               <button
                 type="button"
                 key={index}
                 onClick={() => onPreset(example.input)}
               >
-                {example.title}
+                {localize(example.title)}
               </button>
             ))}
           </div>
         </div>
       )}
-      {contract.supports_dry_run && (
-        <Switch label="Dry Run" checked={dryRun} onChange={onDryRun} />
-      )}
+      <div className="form-submit">
+        {contract.supports_dry_run && (
+          <Switch label={t("预演")} checked={dryRun} onChange={onDryRun} />
+        )}
+        {submit}
+      </div>
     </div>
   );
 }

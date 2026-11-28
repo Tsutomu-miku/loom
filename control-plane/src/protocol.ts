@@ -14,6 +14,7 @@ export const describeSchema = z
 export const invokeSchema = describeSchema.extend({
   input: z.record(z.string(), z.unknown()).default({}),
   dry_run: z.boolean().default(false),
+  confirmed: z.boolean().default(false),
   reason: z.string().max(500).optional(),
 });
 export const getSchema = z

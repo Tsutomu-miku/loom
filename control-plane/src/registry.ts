@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { loadManifest } from "./contracts.js";
-import type { Action, Manifest } from "./contracts.js";
+import type { HostHandler } from "./kernel/types.js";
+import type { Action, JsonObject, Manifest } from "./contracts.js";
 import { Redactor } from "./secrets.js";
 
 export interface Tool {
@@ -11,6 +11,10 @@ export interface Tool {
   manifest?: Manifest;
   revision?: string;
   errors: string[];
+  config?: JsonObject;
+  secrets?: string[];
+  handlers?: Map<string, HostHandler>;
+  skills?: { path: string; text: string }[];
 }
 
 export interface CatalogFilters {
@@ -25,8 +29,6 @@ export interface Scope {
   tools?: string[];
 }
 
-const validId = /^[a-z][a-z0-9-]{1,48}$/;
-
 export function canSee(scope: Scope, tool: Tool): boolean {
   return (
     (!scope.tools ||
@@ -39,54 +41,8 @@ export function canSee(scope: Scope, tool: Tool): boolean {
 export class Registry {
   private tools = new Map<string, Tool>();
 
-  constructor(
-    private readonly root: string,
-    private readonly redact: Redactor,
-  ) {
-    this.reload();
-  }
-
-  reload() {
-    const tools = new Map<string, Tool>();
-    for (const entry of readdirSync(this.root, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !validId.test(entry.name)) continue;
-      const directory = join(this.root, entry.name);
-      let tool: Tool;
-      try {
-        const manifestEntry = readdirSync(directory, {
-          withFileTypes: true,
-        }).find((file) => file.name === "manifest.yaml");
-        if (!manifestEntry) continue;
-        if (!manifestEntry.isFile())
-          throw new Error("manifest.yaml must be a regular file");
-        const { manifest, errors } = loadManifest(
-          readFileSync(join(directory, "manifest.yaml"), "utf8"),
-        );
-        if (manifest && manifest.id !== entry.name)
-          errors.push("/id must match the directory name");
-        const status =
-          !manifest || errors.length
-            ? "invalid"
-            : manifest.enabled === false
-              ? "disabled"
-              : "loaded";
-        tool = {
-          directory,
-          status,
-          manifest,
-          revision:
-            status === "invalid" ? undefined : packageRevision(directory),
-          errors: errors.map((error) => this.redact.text(error)),
-        };
-      } catch {
-        tool = {
-          directory,
-          status: "invalid",
-          errors: ["manifest.yaml could not be read as a regular file"],
-        };
-      }
-      tools.set(entry.name, tool);
-    }
+  constructor(private readonly redact: Redactor) {}
+  replace(tools: Map<string, Tool>) {
     this.tools = tools;
   }
 
@@ -136,8 +92,9 @@ export class Registry {
           tags: manifest?.tags ?? [],
           status,
           ui: status === "invalid" ? undefined : manifest?.ui,
+          skills: tool.skills?.map(({ path }) => path),
           health: "unchecked",
-          errors,
+          errors: errors.map((error) => this.redact.text(error)),
           actions,
         },
       ];

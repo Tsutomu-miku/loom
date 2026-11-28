@@ -3,6 +3,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import type { ErrorObject, ValidateFunction } from "ajv";
 import { parse } from "yaml";
+import type { PackManifest, PluginManifest, Profile } from "./kernel/types.js";
 
 export type JsonObject = Record<string, unknown>;
 export type Risk = "read" | "write" | "confirm";
@@ -19,7 +20,11 @@ export interface Action {
   input_schema?: JsonObject;
   output_schema?: JsonObject;
   examples?: unknown[];
-  execution: { type: "command" | "http"; command?: string[]; workdir?: string };
+  execution: {
+    type: "command" | "http" | "host";
+    command?: string[];
+    workdir?: string;
+  };
 }
 
 export interface Manifest {
@@ -84,7 +89,14 @@ function compileSchema(schema: JsonObject, applyDefaults: boolean) {
   return compiled;
 }
 
-const schemas = ["manifest", "action-invocation", "event"] as const;
+const schemas = [
+  "manifest",
+  "action-invocation",
+  "event",
+  "plugin",
+  "pack",
+  "profile",
+] as const;
 const ids = schemas.map((name) => {
   const source = readFileSync(
     new URL(`../../specs/${name}.schema.json`, import.meta.url),
@@ -163,4 +175,33 @@ export function loadManifest(source: string): {
     compile(action.output_schema, `/actions/${index}/output_schema`, false);
   }
   return errors.length ? { errors } : { manifest, errors };
+}
+
+type KernelContracts = {
+  plugin: PluginManifest;
+  pack: PackManifest;
+  profile: Profile;
+};
+export function parseKernelContract<K extends keyof KernelContracts>(
+  kind: K,
+  source: string,
+): KernelContracts[K] {
+  const id = `https://nas-hub.local/specs/${kind}.schema.json`;
+  const validator = ajv.getSchema<KernelContracts[K]>(id)!;
+  const value: unknown = parse(source, { maxAliasCount: 0 });
+  if (!validator(value))
+    throw new Error(validationErrors(validator.errors).join("; "));
+  return value as KernelContracts[K];
+}
+
+export function checkAction(action: Action) {
+  const validator = ajv.getSchema(`${ids[0]}#/$defs/Action`)!;
+  const candidate =
+    action.execution.type === "host"
+      ? { ...action, execution: { type: "command", command: ["host"] } }
+      : action;
+  if (!validator(candidate))
+    throw new Error(validationErrors(validator.errors).join("; "));
+  if (action.input_schema) compileSchema(action.input_schema, true);
+  if (action.output_schema) compileSchema(action.output_schema, false);
 }

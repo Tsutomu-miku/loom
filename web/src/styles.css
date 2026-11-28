@@ -260,6 +260,14 @@ kbd {
   align-items: center;
   gap: 5px;
 }
+.system-nav {
+  margin-top: 12px;
+}
+.locale-toggle {
+  min-width: 29px;
+  font-size: 11px;
+  font-weight: 600;
+}
 .user {
   margin-right: auto;
   display: flex;
@@ -506,6 +514,25 @@ kbd {
   margin-bottom: 15px;
   border-radius: 8px;
   background: var(--bg-elevated);
+}
+.form-submit {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 1 0 auto;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 100%;
+}
+.run-button {
+  white-space: nowrap;
+}
+.catalog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  grid-column: 1 / -1;
 }
 .field {
   display: flex;
@@ -1320,4 +1347,67 @@ dialog::backdrop {
     transition: none !important;
     animation: none !important;
   }
+}
+
+.plugin-view-head,
+.plugin-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.plugin-list {
+  margin-block: 18px;
+}
+.plugin-list h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.plugin-row {
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--bg-elevated);
+  margin-block: 6px;
+}
+.plugin-row h3,
+.plugin-row p {
+  margin: 0 0 3px;
+  overflow-wrap: anywhere;
+}
+.plugin-row p {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.plugin-row .plugin-error {
+  color: var(--status-danger-fg);
+}
+.plugin-row button {
+  flex: none;
+}
+.plugin-frame {
+  width: 100%;
+  min-height: 65vh;
+  border: 1px solid var(--border-subtle);
+}
+
+.pack-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 6px;
+}
+.pack-form {
+  display: grid;
+  gap: 10px;
+}
+.pack-form label {
+  display: grid;
+  gap: 4px;
+}
+.pack-form input,
+.pack-form select {
+  width: 100%;
+  min-width: 0;
 }

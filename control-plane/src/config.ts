@@ -70,13 +70,25 @@ export function loadConfig() {
   const hasWeb = existsSync(resolve(web, "index.html"));
   if (configuredWeb && !hasWeb)
     throw new Error("Web build index.html does not exist");
+  const data = resolve(process.env.NASHUB_DATA_DIR ?? resolve(root, "data"));
+  const profile = resolve(
+    process.env.NASHUB_PROFILE_FILE ?? resolve(data, "profile.yaml"),
+  );
+  const defaultProfile =
+    !process.env.NASHUB_PROFILE_FILE && !process.env.NASHUB_TOOLS_DIR
+      ? resolve(root, "profiles/default.profile.yaml")
+      : undefined;
+  if (process.env.NASHUB_PROFILE_FILE && !existsSync(profile))
+    throw new Error("NASHUB_PROFILE_FILE does not exist");
   return {
     identities,
     tools,
     toolConfig,
     port,
     host: process.env.NASHUB_HOST ?? "127.0.0.1",
-    data: resolve(process.env.NASHUB_DATA_DIR ?? resolve(root, "data")),
+    data,
+    profile,
+    defaultProfile,
     mock: process.env.NASHUB_MOCK === "1",
     web: hasWeb ? web : undefined,
   };

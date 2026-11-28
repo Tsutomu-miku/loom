@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import { ArrowRight, KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -25,6 +26,7 @@ export function AuthGate({
 }: {
   onSession: (session: Session) => void;
 }) {
+  const { t } = useLocale();
   const [token, setToken] = useState("");
   const [saved] = useState(readToken);
   const [loading, setLoading] = useState(!!saved);
@@ -66,9 +68,9 @@ export function AuthGate({
         <div className="auth-logo">
           <KeyRound size={20} />
         </div>
-        <h1>登录 nas-hub</h1>
-        <p className="secondary">输入管理员 Token 打开控制台。</p>
-        <label htmlFor="admin-token">管理员 Token</label>
+        <h1>{t("登录工作台")}</h1>
+        <p className="secondary">{t("输入管理员 Token 打开控制台。")}</p>
+        <label htmlFor="admin-token">{t("管理员 Token")}</label>
         <input
           autoFocus
           required
@@ -80,7 +82,7 @@ export function AuthGate({
         />
         {error && (
           <p className="field-error" role="alert">
-            {error}
+            {t(error)}
           </p>
         )}
         <button
@@ -88,7 +90,7 @@ export function AuthGate({
           type="submit"
           disabled={loading || !token.trim()}
         >
-          {loading ? "正在验证…" : "登录"} <ArrowRight size={14} />
+          {t(loading ? "正在验证…" : "登录")} <ArrowRight size={14} />
         </button>
       </form>
     </main>

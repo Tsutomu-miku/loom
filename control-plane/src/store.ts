@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Invocation, JsonObject, Result, Risk } from "./contracts.js";
 import type { Scope } from "./registry.js";
+import { ScopedKvStore } from "./kernel/kv.js";
 
 export type Status =
   | "pending_approval"
@@ -112,7 +113,13 @@ export class Store {
         CREATE TABLE tokens (hash TEXT PRIMARY KEY, identity_json TEXT NOT NULL);
         PRAGMA user_version = 1;
         COMMIT;`);
-      else if (version !== 1) throw new Error("Unsupported database version");
+      else if (version !== 1 && version !== 2)
+        throw new Error("Unsupported database version");
+      if (version !== 2)
+        this.db.exec(`BEGIN IMMEDIATE;
+        CREATE TABLE plugin_kv (plugin_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (plugin_id, key));
+        PRAGMA user_version = 2;
+        COMMIT;`);
 
       this.transaction(() => {
         this.db.exec("DELETE FROM tokens");
@@ -135,6 +142,10 @@ export class Store {
       this.lock.close();
       throw error;
     }
+  }
+
+  scopedKv(pluginId: string) {
+    return new ScopedKvStore(this.db, pluginId, this.key);
   }
 
   close() {
@@ -175,6 +186,12 @@ export class Store {
         this.db
           .prepare("INSERT INTO approvals (run_id, requested_at) VALUES (?, ?)")
           .run(run.run_id, run.created_at);
+      } else if (run.approved_by) {
+        this.db
+          .prepare(
+            "INSERT INTO approvals (run_id, requested_at, decided_at, decided_by, decision) VALUES (?, ?, ?, ?, 'approved')",
+          )
+          .run(run.run_id, run.created_at, run.created_at, run.approved_by);
       }
     });
     return run;

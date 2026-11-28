@@ -1,3 +1,4 @@
+import { useLocale } from "./locale";
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -52,6 +53,7 @@ export function CommandPalette({
   commands: Command[];
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const list = commands.filter((command) =>
@@ -81,13 +83,13 @@ export function CommandPalette({
     }
   }
   return (
-    <Modal label="命令面板" className="palette" onClose={onClose}>
+    <Modal label={t("命令面板")} className="palette" onClose={onClose}>
       <div className="palette-search">
         <Search size={16} />
         <input
           autoFocus
-          aria-label="搜索命令"
-          placeholder="搜索视图、工具或动作…"
+          aria-label={t("搜索命令")}
+          placeholder={t("搜索视图、工具或动作…")}
           role="combobox"
           aria-expanded="true"
           aria-controls="commands"
@@ -105,7 +107,7 @@ export function CommandPalette({
         className="palette-list"
         id="commands"
         role="listbox"
-        aria-label="可用命令"
+        aria-label={t("可用命令")}
       >
         {list.length ? (
           list.map((command, index) => (
@@ -124,7 +126,7 @@ export function CommandPalette({
             </button>
           ))
         ) : (
-          <p className="muted">没有符合条件的命令</p>
+          <p className="muted">{t("没有符合条件的命令")}</p>
         )}
       </div>
     </Modal>
@@ -144,6 +146,7 @@ export function ConfirmDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <Modal label={title} className="confirm-dialog" onClose={onClose}>
       <div className="confirm-body">
@@ -152,10 +155,10 @@ export function ConfirmDialog({
         <JsonView data={input} />
         <div className="confirm-actions">
           <button type="button" autoFocus className="button" onClick={onClose}>
-            取消
+            {t("取消")}
           </button>
           <button type="button" className="primary" onClick={onConfirm}>
-            提交审批
+            {t("确认执行")}
           </button>
         </div>
       </div>
