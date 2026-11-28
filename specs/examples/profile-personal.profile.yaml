@@ -1,0 +1,18 @@
+api_version: "hub-profile/v1"
+name: "personal-local"
+title: "Workbench"
+
+packs:
+  - id: "pack-nas"
+    source: "./packs/nas"
+    enabled: true
+    plugin_overrides:
+      nas-status:
+        enabled: true
+        config:
+          node_label: "QNAP · 192.168.31.82"
+  - id: "pack-subscriptions"
+    source: "./packs/subscriptions"
+    enabled: true
+
+plugins: []

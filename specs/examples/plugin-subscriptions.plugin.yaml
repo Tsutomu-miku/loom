@@ -1,0 +1,53 @@
+api_version: "hub-plugin/v1"
+id: "subscriptions"
+name: "个人订阅账单"
+version: "0.1.0"
+description: "基于微内核隔离 KV 与 L2 UI 插件实现的轻量个人订阅与续费统计插件（非 NAS 场景示范）。"
+tags: ["personal", "finance", "subscriptions"]
+
+provides: ["subscriptions.store"]
+
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    default_currency:
+      type: string
+      default: "CNY"
+    remind_days_before:
+      type: integer
+      minimum: 1
+      maximum: 60
+      default: 7
+
+host:
+  entry: "./host.mjs"
+
+ui:
+  mode: "module"
+  dir: "./ui"
+  entry: "entry.js"
+  slots:
+    - slot: "sidebar.nav"
+      id: "subscriptions.nav"
+      label: "订阅账单"
+      icon: "CreditCard"
+      group: "Personal"
+      route: "/p/subscriptions"
+      order: 20
+    - slot: "page"
+      id: "subscriptions.page"
+      label: "订阅账单"
+      route: "/p/subscriptions"
+      export: "mountPage"
+    - slot: "command"
+      id: "subscriptions.open"
+      label: "打开个人订阅账单"
+      route: "/p/subscriptions"
+
+emits_events:
+  - "subscriptions.item_changed"
+  - "subscriptions.renewal_due"
+
+skills:
+  - "./SKILL.md"

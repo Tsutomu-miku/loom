@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nas-hub.local/specs/pack.schema.json",
+  "title": "Plugin Pack Manifest",
+  "description": "Bundles a cohesive set of plugins, default configuration, sidebar grouping, and agent skills into a single installable domain pack (e.g. pack-nas, pack-subscriptions).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["api_version", "id", "name", "version", "description", "plugins"],
+  "properties": {
+    "api_version": {
+      "type": "string",
+      "const": "hub-pack/v1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,48}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 500
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,30}$" },
+      "uniqueItems": true,
+      "default": []
+    },
+    "ui_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "order": { "type": "integer", "minimum": -1000, "maximum": 1000, "default": 100 }
+      }
+    },
+    "plugins": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "path"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,48}$" },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Relative directory containing plugin.yaml (or legacy manifest.yaml)."
+          },
+          "enabled_by_default": { "type": "boolean", "default": true }
+        }
+      }
+    },
+    "default_config": {
+      "type": "object",
+      "additionalProperties": { "type": "object" },
+      "default": {},
+      "description": "Per-plugin default config map keyed by plugin id."
+    },
+    "skills": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 160 },
+      "default": []
+    }
+  }
+}

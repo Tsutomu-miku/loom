@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nas-hub.local/specs/plugin.schema.json",
+  "title": "Microkernel Plugin Manifest (Pi-style)",
+  "description": "Formal contract for a first-class plugin contributing backend services, actions, HTTP routes, events, UI slots, and agent skills to the microkernel.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["api_version", "id", "name", "version", "description"],
+  "properties": {
+    "api_version": {
+      "type": "string",
+      "const": "hub-plugin/v1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,48}$",
+      "description": "Globally unique kebab-case plugin identifier (must match directory name when loaded from disk)."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 500
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,30}$"
+      },
+      "uniqueItems": true,
+      "default": []
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plugins": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,48}$" },
+          "uniqueItems": true,
+          "default": []
+        },
+        "services": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{1,48}$" },
+          "uniqueItems": true,
+          "default": []
+        }
+      }
+    },
+    "provides": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{1,48}$" },
+      "uniqueItems": true,
+      "default": [],
+      "description": "Service tokens this plugin provides to other plugins via ctx.provideService()."
+    },
+    "config_schema": {
+      "type": "object",
+      "description": "JSON Schema describing plugin-level settings (mark sensitive values with x-secret: true)."
+    },
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry"],
+      "properties": {
+        "entry": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Relative path to an ESM module exporting apply(ctx) (and optional dispose)."
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["none", "module", "link", "embed"],
+          "description": "none = schema-driven L1; module = native ESM UI plugin L2; link/embed = external app L3."
+        },
+        "entry": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Relative ESM entry file served under /api/v1/p/<plugin-id>/ui/ (required when mode=module)."
+        },
+        "dir": {
+          "type": "string",
+          "minLength": 1,
+          "default": "ui",
+          "description": "Relative directory containing static UI assets (strictly sandboxed against path traversal)."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Target URL when mode is link or embed."
+        },
+        "slots": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["slot", "id", "label"],
+            "properties": {
+              "slot": {
+                "type": "string",
+                "enum": [
+                  "sidebar.nav",
+                  "page",
+                  "topbar.widget",
+                  "inspector.section",
+                  "result.renderer",
+                  "command"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9._-]{1,64}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "icon": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "Optional Lucide icon name rendered by the Web Shell."
+              },
+              "group": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "Optional sidebar group name (defaults to owning Pack group or Plugins)."
+              },
+              "route": {
+                "type": "string",
+                "pattern": "^/[a-z0-9/_-]*$",
+                "description": "Client route path for sidebar.nav / page slots."
+              },
+              "order": {
+                "type": "integer",
+                "minimum": -1000,
+                "maximum": 1000,
+                "default": 100
+              },
+              "export": {
+                "type": "string",
+                "minLength": 1,
+                "default": "default",
+                "description": "Named export in ui.entry that mounts this slot."
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "module" } } },
+          "then": { "required": ["entry"] }
+        },
+        {
+          "if": { "properties": { "mode": { "enum": ["link", "embed"] } } },
+          "then": { "required": ["url"] }
+        }
+      ]
+    },
+    "actions": {
+      "type": "array",
+      "default": [],
+      "description": "Optional declarative actions (reuses manifest.schema.json Action contract).",
+      "items": {
+        "$ref": "https://nas-hub.local/specs/manifest.schema.json#/$defs/Action"
+      }
+    },
+    "emits_events": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9._-]{1,64}$"
+      },
+      "uniqueItems": true,
+      "default": []
+    },
+    "skills": {
+      "type": "array",
+      "default": [],
+      "description": "Relative paths to concise Markdown guides exposed to AI agents on discovery.",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      }
+    }
+  }
+}

@@ -59,7 +59,8 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | 路径 | 内容 |
 | --- | --- |
 | [`AGENTS.md`](AGENTS.md) | 面向 Codex / AI 开发者的工程契约、边界约束、质量门禁与提交流程 |
-| [`plans/codex-kickoff.md`](plans/codex-kickoff.md) | Codex 实施启动手册：推荐技术栈、M0 拆解、编码顺序与验收标准 |
+| [`plans/codex-kickoff.md`](plans/codex-kickoff.md) | Codex M0 实施启动手册：推荐技术栈、编码顺序与验收标准 |
+| [`plans/codex-microkernel-kickoff.md`](plans/codex-microkernel-kickoff.md) | Codex 微内核与双端插件本地交付手册（Pi 风格，含双 Pack 验证） |
 | [`docs/01-vision-and-requirements.md`](docs/01-vision-and-requirements.md) | 完整需求梳理、能力分层、非目标边界与优先级矩阵 |
 | [`docs/02-architecture.md`](docs/02-architecture.md) | 总体架构图、核心模块划分、技术栈决策（ADR）与数据流 |
 | [`docs/03-capability-contract.md`](docs/03-capability-contract.md) | 「万物皆可托管」核心协议：Manifest、3 种工具形态、Action Schema、风险分级与生命周期 |
@@ -68,7 +69,9 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`docs/06-security-and-nas-ops.md`](docs/06-security-and-nas-ops.md) | QNAP NAS 现实约束与安全红线（代理防自锁、定制状态保护、备份与回滚） |
 | [`docs/07-moviepilot-migration.md`](docs/07-moviepilot-migration.md) | 绞杀者模式（Strangler Fig）：用可组合媒体小工具渐进替代 MoviePilot 的路线图 |
 | [`docs/08-roadmap-and-milestones.md`](docs/08-roadmap-and-milestones.md) | 分阶段里程碑（M0 → M4）与可量化验收用例 |
-| [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event`）与 4 份典型工具清单示例 |
+| [`docs/09-web-ui-design.md`](docs/09-web-ui-design.md) | Web 控制台视觉与交互设计方案（Multica / Orca 风格，含可交互参考原型） |
+| [`docs/10-microkernel-and-plugin-system.md`](docs/10-microkernel-and-plugin-system.md) | Pi 风格微内核与「万物皆插件」架构规范（Plugin / Pack / Profile / UI Slots） |
+| [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event` / `plugin` / `pack` / `profile`）与示例清单 |
 
 ---
 

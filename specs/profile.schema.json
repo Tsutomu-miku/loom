@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nas-hub.local/specs/profile.schema.json",
+  "title": "Microkernel Runtime Profile",
+  "description": "Declares which packs and standalone plugins are assembled into a running workspace instance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["api_version", "name"],
+  "properties": {
+    "api_version": {
+      "type": "string",
+      "const": "hub-profile/v1"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,48}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "default": "Workbench"
+    },
+    "packs": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "source"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,48}$" },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Relative or absolute local directory path (future: git URL / npm package)."
+          },
+          "enabled": { "type": "boolean", "default": true },
+          "plugin_overrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "config": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "plugins": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "source"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,48}$" },
+          "source": { "type": "string", "minLength": 1 },
+          "enabled": { "type": "boolean", "default": true },
+          "config": { "type": "object", "default": {} }
+        }
+      }
+    }
+  }
+}

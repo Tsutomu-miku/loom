@@ -1,0 +1,27 @@
+api_version: "hub-pack/v1"
+id: "pack-nas"
+name: "NAS 运维插件包"
+version: "0.1.0"
+description: "将通用微内核工作台装配为个人 NAS 运维控制台，提供节点状态指示、Docker 镜像只读检查与受控维护能力。"
+tags: ["nas", "ops", "docker"]
+
+ui_group:
+  label: "NAS"
+  order: 10
+
+plugins:
+  - id: "nas-status"
+    path: "./plugins/nas-status"
+    enabled_by_default: true
+  - id: "docker-update-check"
+    path: "./plugins/docker-update-check"
+    enabled_by_default: true
+
+default_config:
+  nas-status:
+    node_label: "QNAP NAS"
+  docker-update-check:
+    protected_services: ["mihomo"]
+
+skills:
+  - "./SKILL.md"
