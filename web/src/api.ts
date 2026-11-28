@@ -27,6 +27,14 @@ export interface Plugin {
   name: string;
   version?: string;
   pack_id?: string;
+  description?: string;
+  source?: string;
+  source_type?: "local" | "git";
+  ref?: string;
+  subpath?: string;
+  commit?: string;
+  installed_at?: string;
+  translations?: { en: Record<string, string> };
   enabled: boolean;
   builtin: boolean;
   status: "active" | "disabled" | "error";
@@ -46,10 +54,34 @@ export interface Pack {
   source?: string;
   source_type?: "local" | "git";
   ref?: string;
+  subpath?: string;
   commit?: string;
   installed_at?: string;
   ui_group?: { label: string; order?: number };
   translations?: { en: Record<string, string> };
+}
+export interface SourceItem {
+  kind: "plugin" | "pack";
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  translations?: { en: Record<string, string> };
+  subpath: string;
+  actions: { id: string; name: string }[];
+  ui_slots: SlotName[];
+  plugins: string[];
+  already_installed: boolean;
+  installed_commit?: string;
+  pack_id?: string;
+}
+export interface SourcePreview {
+  kind: "plugin" | "pack" | "collection";
+  source: string;
+  source_type: "git" | "local";
+  ref?: string;
+  resolved_commit?: string;
+  items: SourceItem[];
 }
 export interface UiManifest {
   revision: string;
@@ -154,6 +186,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public details: string[] = [],
   ) {
     super(message);
   }
@@ -169,7 +202,11 @@ async function responseError(response: Response) {
     isRecord(value) && Array.isArray(value.details)
       ? value.details.filter((entry) => typeof entry === "string")
       : [];
-  return new ApiError(response.status, [message, ...details].join(" · "));
+  return new ApiError(
+    response.status,
+    [message, ...details].join(" · "),
+    details,
+  );
 }
 
 export function createApi(token: string, onExpired?: () => void) {
@@ -239,6 +276,25 @@ export function createApi(token: string, onExpired?: () => void) {
     installPack: (source: string, ref: string, source_type: "git" | "local") =>
       json<{ id: string }>("/api/v1/packs/install", {
         body: { source, ...(ref && { ref }), source_type },
+      }),
+    inspectSource: (input: string) =>
+      json<SourcePreview>("/api/v1/sources/inspect", { body: { input } }),
+    installSource: (
+      input: string,
+      selected_subpaths: string[],
+      expected_commit?: string,
+      replace_packs?: string[],
+    ) =>
+      json<{ installed: SourceItem[] }>("/api/v1/sources/install", {
+        body: { input, selected_subpaths, expected_commit, replace_packs },
+      }),
+    updatePlugin: (id: string) =>
+      json<{ updated: boolean }>(`/api/v1/plugins/${pathId(id)}/update`, {
+        body: {},
+      }),
+    uninstallPlugin: (id: string) =>
+      json<{ removed: boolean }>(`/api/v1/plugins/${pathId(id)}`, {
+        method: "DELETE",
       }),
     updatePack: (id: string) =>
       json<{ updated: boolean }>(`/api/v1/packs/${pathId(id)}/update`, {

@@ -29,30 +29,29 @@ import { Redactor, secretValues } from "../secrets.js";
 import type { Store } from "../store.js";
 import { toolRunner } from "../plugins/core-tool-runner.js";
 import { workbenchSlots } from "../plugins/core-workbench.js";
-import { contained } from "./files.js";
+import { contained, packageTranslations } from "./files.js";
 import { ContributionRegistry } from "./registry.js";
 import type { PluginEntry } from "./registry.js";
 import type { PackManifest, Profile } from "./types.js";
-import { PackInstallError, PackInstaller } from "./pack-installer.js";
+import {
+  describeItem,
+  PackInstallError,
+  PackInstaller,
+} from "./pack-installer.js";
+
+type SourceRequest = {
+  input: string;
+  ref?: string;
+  selected_subpaths?: string[];
+  expected_commit?: string;
+  replace_packs?: string[];
+};
 
 interface PackEntry {
   manifest?: PackManifest;
   enabled: boolean;
   error?: string;
   translations?: { en: Record<string, string> };
-}
-
-function packTranslations(directory: string): PackEntry["translations"] {
-  try {
-    const file = contained(directory, "locales/en.json", "file");
-    const labels: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (!labels || typeof labels !== "object" || Array.isArray(labels)) return;
-    const entries = Object.entries(labels);
-    if (entries.every(([, value]) => typeof value === "string"))
-      return { en: Object.fromEntries(entries) as Record<string, string> };
-  } catch {
-    // A missing or invalid optional dictionary leaves the manifest text available.
-  }
 }
 
 const blank: Profile = {
@@ -116,7 +115,7 @@ export class Kernel {
     private readonly publish: (tools: Map<string, Tool>) => void,
     private readonly redact: Redactor,
   ) {
-    this.installer = new PackInstaller(config.data);
+    this.installer = new PackInstaller(config.data, config);
   }
 
   async start() {
@@ -207,7 +206,7 @@ export class Kernel {
             )
           : [...(this.profile.packs ?? []), candidate.entry],
       };
-      await this.apply(next, true, candidate.entry.id);
+      await this.apply(next, true, [candidate.entry.id]);
       return {
         updated: true,
         id: candidate.entry.id,
@@ -219,6 +218,215 @@ export class Kernel {
     } finally {
       await candidate.cleanup();
     }
+  }
+
+  async inspectSource(input: SourceRequest) {
+    const checkout = await this.installer.open({
+      source: input.input,
+      ref: input.ref,
+    });
+    try {
+      return {
+        kind: checkout.kind,
+        ...checkout.source,
+        resolved_commit: checkout.commit,
+        items: checkout.items.map((item) => {
+          const manifest = item.manifest;
+          const entry =
+            item.kind === "plugin" ? this.entries.get(manifest.id) : undefined;
+          const installed =
+            item.kind === "plugin"
+              ? this.profile.plugins?.find(({ id }) => id === manifest.id)
+              : this.profile.packs?.find(({ id }) => id === manifest.id);
+          return {
+            ...describeItem(item),
+            already_installed: Boolean(entry || installed),
+            installed_commit: installed?.commit,
+            pack_id: entry?.pack_id,
+          };
+        }),
+      };
+    } finally {
+      await checkout.cleanup();
+    }
+  }
+
+  async installSource(request: SourceRequest) {
+    const checkout = await this.installer.open({
+      source: request.input,
+      ref: request.ref,
+    });
+    const undo: (() => Promise<void>)[] = [];
+    try {
+      if (
+        request.expected_commit &&
+        request.expected_commit !== checkout.commit
+      )
+        throw new PackInstallError(
+          "Source changed after preview",
+          "source_changed",
+        );
+      const paths = request.selected_subpaths;
+      if (!paths && checkout.kind === "collection")
+        throw new PackInstallError(
+          "Select plugins from the source preview",
+          "invalid_source",
+        );
+      const selected = paths
+        ? checkout.items.filter((item) => paths.includes(item.subpath))
+        : checkout.items;
+      if (!selected.length || (paths && selected.length !== paths.length))
+        throw new PackInstallError(
+          "Source selection no longer matches the preview",
+          "invalid_source",
+        );
+      const replace = new Set(request.replace_packs);
+      const next = structuredClone(this.profile);
+      next.plugins ??= [];
+      next.packs ??= [];
+      const allSelected = new Set(
+        selected.filter((x) => x.kind === "plugin").map((x) => x.manifest.id),
+      );
+      for (const id of replace) {
+        const pack = this.packs.get(id)?.manifest;
+        if (
+          !pack ||
+          !next.packs.some((x) => x.id === id) ||
+          pack.plugins.some((plugin) => !allSelected.has(plugin.id))
+        )
+          throw new PackInstallError(
+            "Migration must replace every plugin in the selected Pack",
+            "id_conflict",
+          );
+      }
+      const claimed = new Set([
+        ...builtins.map(({ id }) => id),
+        ...[...this.entries.values()]
+          .filter((item) => !replace.has(item.pack_id ?? ""))
+          .map(({ id }) => id),
+        ...next.plugins.map(({ id }) => id),
+      ]);
+      const packIds = new Set(next.packs.map(({ id }) => id));
+      for (const item of selected) {
+        const id = item.manifest.id;
+        const ids =
+          item.kind === "plugin"
+            ? [id]
+            : (item.manifest as PackManifest).plugins.map(({ id }) => id);
+        if (
+          ids.some((item) => claimed.has(item)) ||
+          (item.kind === "pack" && packIds.has(id))
+        )
+          throw new PackInstallError(
+            "Plugin or Pack ID is already installed",
+            "id_conflict",
+          );
+        for (const id of ids) claimed.add(id);
+        if (item.kind === "pack") packIds.add(id);
+      }
+      const installedPlugins: string[] = [];
+      const installedPacks: string[] = [];
+      const previousPacks = next.packs.filter((item) => replace.has(item.id));
+      next.packs = next.packs.filter((item) => !replace.has(item.id));
+      for (const item of selected) {
+        undo.push(await this.installer.snapshot(checkout, item));
+        const entry = this.installer.sourceEntry(checkout, item);
+        if (item.kind === "pack") {
+          next.packs.push({ ...entry, enabled: true });
+          installedPacks.push(entry.id);
+          continue;
+        }
+        const installed = this.entries.get(entry.id);
+        const previous = previousPacks.find(
+          (pack) =>
+            pack.id === installed?.pack_id ||
+            this.packs
+              .get(pack.id)
+              ?.manifest?.plugins.some(({ id }) => id === entry.id),
+        );
+        const declaration = this.packs.get(previous?.id ?? "")?.manifest;
+        const defaults = Object.fromEntries(
+          Object.entries(declaration?.default_config?.[entry.id] ?? {}).filter(
+            ([name]) =>
+              !Object.hasOwn(this.config.toolConfig[entry.id] ?? {}, name),
+          ),
+        );
+        next.plugins.push({
+          ...entry,
+          enabled: previous
+            ? previous.enabled !== false &&
+              (previous.plugin_overrides?.[entry.id]?.enabled ??
+                declaration?.plugins.find(({ id }) => id === entry.id)
+                  ?.enabled_by_default ??
+                true)
+            : true,
+          config: {
+            ...defaults,
+            ...previous?.plugin_overrides?.[entry.id]?.config,
+          },
+        });
+        installedPlugins.push(entry.id);
+      }
+      await this.apply(next, true, installedPacks, installedPlugins);
+      return { installed: selected.map(describeItem), commit: checkout.commit };
+    } catch (error) {
+      await Promise.allSettled(undo.map((discard) => discard()));
+      throw error;
+    } finally {
+      await checkout.cleanup();
+    }
+  }
+
+  async updatePlugin(id: string) {
+    const previous = this.profile.plugins?.find((item) => item.id === id);
+    if (previous?.source_type !== "git" || !previous.installed_at)
+      throw new PackInstallError(
+        "Only managed Git plugins can be updated",
+        "invalid_source",
+      );
+    const checkout = await this.installer.open(previous, previous);
+    let discard: (() => Promise<void>) | undefined;
+    try {
+      const item = checkout.items[0];
+      if (checkout.kind !== "plugin" || !item || item.manifest.id !== id)
+        throw new PackInstallError("Source changed its plugin ID");
+      if (checkout.commit === previous.commit) return { id, updated: false };
+      discard = await this.installer.snapshot(checkout, item);
+      const next = structuredClone(this.profile);
+      next.plugins = next.plugins?.map((entry) =>
+        entry.id === id
+          ? { ...entry, ...this.installer.sourceEntry(checkout, item) }
+          : entry,
+      );
+      await this.apply(next, true, [], [id]);
+      return { id, updated: true, commit: checkout.commit };
+    } catch (error) {
+      await discard?.();
+      throw error;
+    } finally {
+      await checkout.cleanup();
+    }
+  }
+
+  async uninstallPlugin(id: string) {
+    if (
+      !this.profile.plugins?.some(
+        (entry) => entry.id === id && entry.installed_at,
+      )
+    )
+      throw new PackInstallError(
+        "Only managed plugins can be uninstalled",
+        "invalid_source",
+      );
+    await this.apply(
+      {
+        ...this.profile,
+        plugins: this.profile.plugins.filter((entry) => entry.id !== id),
+      },
+      true,
+    );
+    await this.installer.remove(id, "plugin");
+    return { removed: true };
   }
 
   updatePack(id: string) {
@@ -270,13 +478,14 @@ export class Kernel {
         source: pack.source,
         source_type: pack.source_type ?? "local",
         ref: pack.ref,
+        subpath: pack.subpath,
         commit: pack.commit,
         installed_at: pack.installed_at,
       }
     );
   }
 
-  listPlugins() {
+  listPlugins(includeSource = false) {
     return [
       ...builtins,
       ...Array.from(this.entries.values(), (entry) => {
@@ -294,6 +503,9 @@ export class Kernel {
           status: entry.status,
           error: entry.error,
           builtin: false,
+          description: entry.manifest?.description,
+          translations: entry.translations,
+          ...(includeSource && this.pluginSource(entry.id)),
           services: live ? [...live.services.keys()] : [],
           actions:
             live?.definitions?.map(({ id }) => id) ??
@@ -317,6 +529,13 @@ export class Kernel {
         };
       }),
     ];
+  }
+
+  private pluginSource(id: string) {
+    const entry = this.profile.plugins?.find((item) => item.id === id);
+    if (!entry) return;
+    const { source, source_type, ref, subpath, commit, installed_at } = entry;
+    return { source, source_type, ref, subpath, commit, installed_at };
   }
 
   uiManifest() {
@@ -383,7 +602,12 @@ export class Kernel {
     return this.graph.close();
   }
 
-  private async apply(profile: Profile, persist: boolean, strictPack?: string) {
+  private async apply(
+    profile: Profile,
+    persist: boolean,
+    strictPacks: string[] = [],
+    strictPlugins: string[] = [],
+  ) {
     unique(profile.packs ?? []);
     unique(profile.plugins ?? []);
     const graph = new ContributionRegistry();
@@ -397,6 +621,7 @@ export class Kernel {
       enabled: boolean,
       config: PluginEntry["config"],
       pack_id?: string,
+      managed = false,
     ) => {
       if (builtins.some((item) => item.id === id))
         throw new Error("Builtin plugin id is reserved");
@@ -417,7 +642,7 @@ export class Kernel {
       };
       entries.set(id, entry);
       try {
-        if (basename(directory) !== id)
+        if (!managed && basename(directory) !== id)
           throw new Error("Plugin id must match its directory name");
         const file = join(directory, "plugin.yaml");
         if (existsSync(file)) {
@@ -429,7 +654,9 @@ export class Kernel {
             throw new Error("Plugin id does not match its manifest");
           entry.manifest = manifest;
           entry.name = manifest.name;
+          entry.translations = packageTranslations(directory);
         } else {
+          if (managed) throw new Error("Managed plugin requires plugin.yaml");
           contained(directory, "manifest.yaml", "file");
           const tool = toolRunner.load(directory, id);
           entry.name = tool.manifest?.name ?? id;
@@ -470,7 +697,7 @@ export class Kernel {
           packs.set(source.id, {
             enabled,
             manifest,
-            translations: packTranslations(packDirectory),
+            translations: packageTranslations(packDirectory),
           });
           for (const plugin of manifest.plugins) {
             const overrides = source.plugin_overrides?.[plugin.id];
@@ -505,11 +732,32 @@ export class Kernel {
           packs.set(source.id, { enabled, error: report(error) });
         }
       }
-      for (const source of profile.plugins ?? [])
-        register(source.id, source.source, source.enabled !== false, {
+      for (const source of profile.plugins ?? []) {
+        const enabled = source.enabled !== false;
+        const config = {
           ...this.config.toolConfig[source.id],
           ...source.config,
-        });
+        };
+        try {
+          register(
+            source.id,
+            this.installer.directory(source, "plugin"),
+            enabled,
+            config,
+            undefined,
+            Boolean(source.installed_at),
+          );
+        } catch (error) {
+          register(source.id, "", false, config, undefined, true);
+          const entry = entries.get(source.id);
+          if (entry)
+            Object.assign(entry, {
+              enabled,
+              status: "error",
+              error: report(error),
+            });
+        }
+      }
       for (const [id, tool] of toolRunner.scan(
         this.config.tools,
         new Set(entries.keys()),
@@ -647,14 +895,19 @@ export class Kernel {
       for (const entry of entries.values())
         if (entry.status === "error") tools.delete(entry.id);
       if (
-        strictPack &&
-        (packs.get(strictPack)?.error ||
-          [...entries.values()].some(
-            (entry) => entry.pack_id === strictPack && entry.status === "error",
-          ))
+        strictPacks.some((id) => packs.get(id)?.error) ||
+        [...entries.values()].some(
+          (entry) =>
+            entry.status === "error" &&
+            (strictPlugins.includes(entry.id) ||
+              strictPacks.includes(entry.pack_id ?? "") ||
+              ((strictPacks.length > 0 || strictPlugins.length > 0) &&
+                this.entries.get(entry.id)?.status === "active")),
+        )
       )
         throw new PackInstallError(
-          "Pack activation failed; the previous installation is still active",
+          "Plugin activation failed; the previous installation is still active",
+          "activation_failed",
         );
       if (persist) {
         if (!this.config.profile)

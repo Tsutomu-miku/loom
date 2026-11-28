@@ -469,6 +469,7 @@ function Workbench({
       locale,
       text,
       manifest?.packs.find((pack) => pack.plugins.includes(toolId)),
+      manifest?.plugins.find((plugin) => plugin.id === toolId),
     );
   const languageLabel = locale === "en" ? "Switch to Chinese" : t("切换为英文");
   const actionLabel =

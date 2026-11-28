@@ -10,6 +10,8 @@ interface NavItem {
   external?: boolean;
   icon?: string;
   tool?: string;
+  group?: string;
+  groupLabel?: string;
 }
 
 export function toolPath(tool: string, action?: string) {
@@ -60,6 +62,7 @@ export function workspaceNavigation(
           locale,
           page?.slot.label ?? slot.label,
           packs.get(plugin.id),
+          plugin,
         );
     entries.set(key, {
       id: key,
@@ -67,6 +70,10 @@ export function workspaceNavigation(
       href,
       icon: slot.icon,
       external: !!external,
+      group: slot.group,
+      groupLabel:
+        slot.group &&
+        localizePack(locale, slot.group, packs.get(plugin.id), plugin),
     });
   }
   for (const tool of tools ?? []) {
@@ -79,7 +86,12 @@ export function workspaceNavigation(
     entries.set(tool.id, {
       id: tool.id,
       tool: tool.id,
-      label: localizePack(locale, tool.name, packs.get(tool.id)),
+      label: localizePack(
+        locale,
+        tool.name,
+        packs.get(tool.id),
+        manifest.plugins.find((plugin) => plugin.id === tool.id),
+      ),
       href: toolPath(tool.id, tool.actions[0]?.id),
     });
   }
@@ -90,10 +102,12 @@ export function workspaceNavigation(
       continue;
     }
     const pack = packs.get(item.id);
-    const key = pack?.id ?? "standalone";
+    const key = item.group ? "slot:" + item.group : (pack?.id ?? "standalone");
     const group = groups.get(key) ?? {
       key,
-      label: pack ? localizePack(locale, pack.name, pack) : t("独立插件"),
+      label:
+        item.groupLabel ??
+        (pack ? localizePack(locale, pack.name, pack) : t("个人插件")),
       order: pack?.ui_group?.order ?? 100,
       items: [],
     };

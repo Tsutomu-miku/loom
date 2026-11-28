@@ -5,7 +5,10 @@
   "description": "Declares which packs and standalone plugins are assembled into a running workspace instance.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["api_version", "name"],
+  "required": [
+    "api_version",
+    "name"
+  ],
   "properties": {
     "api_version": {
       "type": "string",
@@ -27,9 +30,15 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "source"],
+        "required": [
+          "id",
+          "source"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,48}$" },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,48}$"
+          },
           "source": {
             "type": "string",
             "minLength": 1,
@@ -37,7 +46,10 @@
           },
           "source_type": {
             "type": "string",
-            "enum": ["local", "git"],
+            "enum": [
+              "local",
+              "git"
+            ],
             "default": "local"
           },
           "ref": {
@@ -55,17 +67,29 @@
             "type": "string",
             "format": "date-time"
           },
-          "enabled": { "type": "boolean", "default": true },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
           "plugin_overrides": {
             "type": "object",
             "additionalProperties": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "enabled": { "type": "boolean" },
-                "config": { "type": "object" }
+                "enabled": {
+                  "type": "boolean"
+                },
+                "config": {
+                  "type": "object"
+                }
               }
             }
+          },
+          "subpath": {
+            "type": "string",
+            "maxLength": 700,
+            "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[^/\\\\%]+(?:/[^/\\\\%]+)*$"
           }
         }
       }
@@ -76,12 +100,55 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "source"],
+        "required": [
+          "id",
+          "source"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,48}$" },
-          "source": { "type": "string", "minLength": 1 },
-          "enabled": { "type": "boolean", "default": true },
-          "config": { "type": "object", "default": {} }
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,48}$"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "config": {
+            "type": "object",
+            "default": {}
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "local",
+              "git"
+            ],
+            "default": "local"
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Optional Git branch, tag, or commit ref."
+          },
+          "subpath": {
+            "type": "string",
+            "maxLength": 700,
+            "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[^/\\\\%]+(?:/[^/\\\\%]+)*$"
+          },
+          "commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,40}$",
+            "description": "Resolved Git commit SHA recorded at install/update time."
+          },
+          "installed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       }
     }

@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 export function contained(
@@ -27,4 +27,17 @@ export function contained(
   if (!(type === "file" ? stat.isFile() : stat.isDirectory()))
     throw new Error("Unexpected plugin package entry");
   return item;
+}
+
+export function packageTranslations(directory: string) {
+  try {
+    const file = contained(directory, "locales/en.json", "file");
+    const labels: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (!labels || typeof labels !== "object" || Array.isArray(labels)) return;
+    const entries = Object.entries(labels);
+    if (entries.every(([, value]) => typeof value === "string"))
+      return { en: Object.fromEntries(entries) as Record<string, string> };
+  } catch {
+    // A missing or invalid optional dictionary leaves the manifest text available.
+  }
 }

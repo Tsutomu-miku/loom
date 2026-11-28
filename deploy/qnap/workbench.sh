@@ -18,6 +18,15 @@ export NASHUB_TOOL_CONFIG_FILE="$root/secrets/tool-config.json"
 export NASHUB_DATA_DIR="$root/data"
 export NASHUB_HOST="${NASHUB_HOST:-0.0.0.0}"
 export NASHUB_PORT="${NASHUB_PORT:-3090}"
+if [ -r "$root/secrets/github.token" ]; then
+  export NASHUB_GITHUB_TOKEN_FILE="$root/secrets/github.token"
+fi
+if [ -r "$root/secrets/github-deploy.key" ] && [ -r "$root/secrets/github-known-hosts" ] &&
+   [ -r "$root/secrets/github-repository" ]; then
+  export NASHUB_GITHUB_SSH_KEY_FILE="$root/secrets/github-deploy.key"
+  export NASHUB_GITHUB_SSH_KNOWN_HOSTS="$root/secrets/github-known-hosts"
+  export NASHUB_GITHUB_SSH_REPOSITORY="$(cat "$root/secrets/github-repository")"
+fi
 export NO_PROXY="${NO_PROXY:+$NO_PROXY,}nas-docker-agent,debian-runtime,127.0.0.1,localhost"
 export no_proxy="$NO_PROXY"
 child=

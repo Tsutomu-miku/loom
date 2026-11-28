@@ -19,6 +19,7 @@ export interface PluginEntry {
   status: "active" | "disabled" | "error";
   error?: string;
   manifest?: PluginManifest;
+  translations?: { en: Record<string, string> };
   legacy?: { version?: string; actions: string[] };
   revision?: string;
   config: JsonObject;

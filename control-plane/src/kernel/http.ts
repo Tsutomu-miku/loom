@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { PackInstallError } from "./pack-installer.js";
 import { HubError } from "../hub.js";
 import type { Hub } from "../hub.js";
 import type { Identity } from "../store.js";
@@ -65,9 +66,56 @@ export function registerPluginHttp(
     const { id } = z.object({ id: idPattern }).parse(request.params);
     return hub.changePlugins(() => hub.kernel.uninstallPack(id));
   });
+  const source = z.object({
+    input: z.string().trim().min(1).max(2000),
+    ref: z.string().trim().max(120).optional(),
+  });
+  app.post("/api/v1/sources/inspect", async (request) => {
+    authenticate(request, true);
+    try {
+      return await hub.kernel.inspectSource(
+        source.strict().parse(request.body),
+      );
+    } catch (error) {
+      if (error instanceof PackInstallError)
+        throw new HubError(422, error.message, [error.code]);
+      throw error;
+    }
+  });
+  app.post("/api/v1/sources/install", async (request, reply) => {
+    authenticate(request, true);
+    const input = source
+      .extend({
+        selected_subpaths: z
+          .array(z.string().max(700))
+          .min(1)
+          .max(64)
+          .optional(),
+        replace_packs: z.array(idPattern).max(32).optional(),
+        expected_commit: z
+          .string()
+          .regex(/^[a-f0-9]{40}$/)
+          .optional(),
+      })
+      .strict()
+      .parse(request.body);
+    const installed = await hub.changePlugins(() =>
+      hub.kernel.installSource(input),
+    );
+    return reply.code(201).send(installed);
+  });
   app.get("/api/v1/plugins", (request) => {
-    authenticate(request);
-    return hub.kernel.listPlugins();
+    return hub.kernel.listPlugins(authenticate(request).role === "human_admin");
+  });
+  app.post("/api/v1/plugins/:id/update", async (request) => {
+    authenticate(request, true);
+    const { id } = z.object({ id: idPattern }).parse(request.params);
+    return hub.changePlugins(() => hub.kernel.updatePlugin(id));
+  });
+  app.delete("/api/v1/plugins/:id", async (request) => {
+    authenticate(request, true);
+    const { id } = z.object({ id: idPattern }).parse(request.params);
+    return hub.changePlugins(() => hub.kernel.uninstallPlugin(id));
   });
   for (const kind of ["packs", "plugins"] as const) {
     app.post(`/api/v1/${kind}/:id/toggle`, async (request) => {

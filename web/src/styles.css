@@ -1411,3 +1411,39 @@ dialog::backdrop {
   width: 100%;
   min-width: 0;
 }
+
+.source-dialog {
+  width: min(620px, calc(100vw - 32px));
+}
+.source-address,
+.source-item {
+  overflow-wrap: anywhere;
+}
+.source-examples,
+.source-migrate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.source-items {
+  display: grid;
+  gap: 8px;
+  max-height: 42vh;
+  overflow-y: auto;
+  margin-top: 12px;
+}
+.source-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+.source-item small {
+  display: block;
+  margin-top: 4px;
+}

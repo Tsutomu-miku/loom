@@ -55,10 +55,12 @@ export function useLocale() {
 export function localizePack(
   locale: Locale,
   text: string,
-  pack?: UiManifest["packs"][number],
+  pack?: Pick<UiManifest["packs"][number], "translations">,
+  plugin?: Pick<UiManifest["plugins"][number], "translations">,
 ) {
-  const labels = pack?.translations?.en;
-  return locale === "en" && labels && Object.hasOwn(labels, text)
-    ? labels[text]!
-    : text;
+  if (locale === "en") {
+    for (const labels of [plugin?.translations?.en, pack?.translations?.en])
+      if (labels && Object.hasOwn(labels, text)) return labels[text]!;
+  }
+  return text;
 }

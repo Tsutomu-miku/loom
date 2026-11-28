@@ -7,3 +7,7 @@
 - Docker 更新使用独立的 `nas-docker-agent` 容器。只有它拥有 Docker socket。启动它时可以用 `docker-agent-entry.mjs <插件包中的 deploy/nas-docker-agent.mjs> debian-runtime 3090`。内网的 Docker API 监听 `3082`，发布的 `3081` 只转发到工作台。将 `3081` 映射到 NAS 的局域网 IP，容器的重启策略使用 `unless-stopped`。
 - 插件包可由工作台安装经过核对的本地 Git 镜像。将 Pack 版本独立固定，作用域和部署凭据分别管理。
 - 验证局域网的 `/health`、管理员登录和插件列表。工作台日志在 `logs/workbench.log`。回退应用时将 `current` 指回上一发布版本并停止该实例，运行现有启动脚本管理的工作台进程即可重新加载。
+
+## 私有插件仓库
+
+GitHub HTTPS 安装可选用 `secrets/github.token`（文件权限 `0600`）。也可以通过仓库级只读 Deploy Key 提供访问权限，将它保存在 `secrets/github-deploy.key`（`0600`），同时配置 `secrets/github-known-hosts` 和 `secrets/github-repository`（内容为 `OWNER/REPO`）。后一种方式仅把指定仓库的 HTTPS 源码链接交由 GitHub SSH 443 端口处理。两种方式都保留可分享的源码链接，Profile 中仅存来源、提交和子目录。

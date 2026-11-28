@@ -43,7 +43,10 @@ export class Hub {
   private readonly redact: Redactor;
 
   constructor(private readonly config: Config) {
-    this.secrets = config.identities.map((entry) => entry.token);
+    this.secrets = [
+      ...config.identities.map((entry) => entry.token),
+      ...(config.githubToken ? [config.githubToken] : []),
+    ];
     this.redact = new Redactor(this.secrets);
     this.registry = new Registry(this.redact);
     this.store = new Store(config.data, config.identities);
@@ -131,7 +134,7 @@ export class Hub {
     } catch (error) {
       if (error instanceof HubError) throw error;
       if (error instanceof PackInstallError)
-        throw new HubError(422, error.message);
+        throw new HubError(422, error.message, [error.code]);
       throw new HubError(422, "Plugin profile could not be applied");
     } finally {
       this.changing = false;

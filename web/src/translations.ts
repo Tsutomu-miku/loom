@@ -1,4 +1,42 @@
 export const english: Record<string, string> = {
+  "远端提交不是当前版本的快进更新。":
+    "The remote commit is not a fast-forward update.",
+  "插件加载失败，原有安装仍可用。":
+    "The plugin failed to load. The previous installation remains active.",
+  "插件 ID 已安装，或尚未选择完整的迁移范围。":
+    "The plugin ID is installed, or the migration selection is incomplete.",
+  "仓库内容已变化。请返回重新解析。":
+    "The repository changed. Go back and inspect it again.",
+  "链接无效。请检查链接，并移除其中的用户名或密码。":
+    "Invalid source link. Check the link and remove any embedded credentials.",
+  "该来源没有有效的插件或 Pack 清单。":
+    "The source has no valid plugin or Pack manifest.",
+  "找不到链接中的分支或目录。":
+    "The branch or folder in the link was not found.",
+  "无法连接源码仓库。请检查 NAS 网络或代理。":
+    "Cannot reach the source repository. Check the NAS network or proxy.",
+  "无法访问私有仓库。请检查服务器的 GitHub 凭据或使用已授权的 SSH 地址。":
+    "Cannot access the private repository. Check the server GitHub credentials or use an authorized SSH URL.",
+  插件已是最新: "Plugin is up to date",
+  插件已更新: "Plugin updated",
+  插件已卸载: "Plugin uninstalled",
+  插件已安装: "Plugin installed",
+  卸载插件: "Uninstall plugin",
+  个人插件: "Personal plugins",
+  已安装: "Installed",
+  "迁移已有插件包中的插件，保留数据和设置":
+    "Move existing Pack plugins and preserve their data and settings",
+  返回: "Back",
+  "处理中…": "Working…",
+  安装所选: "Install selected",
+  解析来源: "Inspect source",
+  安装示例: "Installation examples",
+  单个插件: "Single plugin",
+  "GitHub 仓库": "GitHub repository",
+  "GitHub 源码链接或服务器路径": "GitHub source link or server path",
+  确认安装: "Confirm installation",
+  添加插件: "Add plugin",
+  "+ 添加插件": "Add plugin",
   工作台: "Workbench",
   工作台系统: "Workspace",
   已安装插件: "Installed plugins",

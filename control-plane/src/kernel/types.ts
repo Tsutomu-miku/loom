@@ -63,6 +63,7 @@ export interface Profile {
     source: string;
     source_type?: "local" | "git";
     ref?: string;
+    subpath?: string;
     commit?: string;
     installed_at?: string;
     enabled?: boolean;
@@ -74,6 +75,11 @@ export interface Profile {
   plugins?: {
     id: string;
     source: string;
+    source_type?: "local" | "git";
+    ref?: string;
+    subpath?: string;
+    commit?: string;
+    installed_at?: string;
     enabled?: boolean;
     config?: JsonObject;
   }[];

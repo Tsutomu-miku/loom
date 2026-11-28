@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -25,6 +25,27 @@ export function loadConfig() {
     throw new Error(
       "Set NASHUB_ADMIN_TOKEN to a random token of at least 24 characters",
     );
+  const tokenFile = process.env.NASHUB_GITHUB_TOKEN_FILE;
+  let githubToken = process.env.NASHUB_GITHUB_TOKEN?.trim() || undefined;
+  if (tokenFile) {
+    if ((statSync(tokenFile).mode & 0o077) !== 0)
+      throw new Error("GitHub token file must be private");
+    githubToken = readFileSync(tokenFile, "utf8").trim();
+  }
+  if (githubToken && !token.safeParse(githubToken).success)
+    throw new Error("Invalid GitHub token configuration");
+  const keyFile = process.env.NASHUB_GITHUB_SSH_KEY_FILE;
+  const repository = process.env.NASHUB_GITHUB_SSH_REPOSITORY;
+  const knownHosts = process.env.NASHUB_GITHUB_SSH_KNOWN_HOSTS;
+  if (
+    keyFile &&
+    (!repository || !knownHosts || (statSync(keyFile).mode & 0o077) !== 0)
+  )
+    throw new Error("Invalid GitHub deploy key configuration");
+  const githubDeployKey =
+    keyFile && repository && knownHosts
+      ? { keyFile, repository, knownHosts }
+      : undefined;
   let configuredAgents;
   let toolConfig;
   try {
@@ -82,6 +103,9 @@ export function loadConfig() {
     throw new Error("NASHUB_PROFILE_FILE does not exist");
   return {
     identities,
+    githubToken,
+    githubDeployKey,
+    gitProxy: process.env.NASHUB_GIT_PROXY,
     tools,
     toolConfig,
     port,
@@ -94,4 +118,13 @@ export function loadConfig() {
   };
 }
 
-export type Config = ReturnType<typeof loadConfig>;
+export type Config = Omit<
+  ReturnType<typeof loadConfig>,
+  "githubToken" | "githubDeployKey" | "gitProxy"
+> &
+  Partial<
+    Pick<
+      ReturnType<typeof loadConfig>,
+      "githubToken" | "githubDeployKey" | "gitProxy"
+    >
+  >;

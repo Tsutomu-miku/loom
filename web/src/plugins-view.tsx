@@ -4,6 +4,7 @@ import type { Api, Pack, Plugin } from "./api";
 import { errorMessage } from "./api";
 import { Tag } from "./panels";
 import { Modal } from "./dialogs";
+import { SourceDialog, sourceError } from "./source-dialog";
 
 export function PluginsView({
   api,
@@ -20,10 +21,11 @@ export function PluginsView({
   const [data, setData] = useState<{ packs: Pack[]; plugins: Plugin[] }>();
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
-  const [dialog, setDialog] = useState<"install" | Pack>();
-  const [source, setSource] = useState("");
-  const [ref, setRef] = useState("");
-  const [sourceType, setSourceType] = useState<"git" | "local">("git");
+  const [adding, setAdding] = useState(false);
+  const [removal, setRemoval] = useState<{
+    item: Pack | Plugin;
+    kind: "packs" | "plugins";
+  }>();
   useEffect(() => {
     const controller = new AbortController();
     void Promise.all([
@@ -60,33 +62,32 @@ export function PluginsView({
   }
 
   const packsById = new Map(data?.packs.map((pack) => [pack.id, pack]));
-  async function manage(kind: "install" | "update" | "remove", id?: string) {
+  async function manage(
+    action: "update" | "remove",
+    kind: "packs" | "plugins",
+    id: string,
+  ) {
     if (pending) return;
-    setPending(id ?? kind);
+    setPending(id);
     setError("");
     try {
-      const label =
-        kind === "install"
-          ? (await api.installPack(
-              source,
-              sourceType === "git" ? ref : "",
-              sourceType,
-            ),
-            "插件包已安装")
-          : kind === "remove" && id
-            ? (await api.uninstallPack(id), "插件包已卸载")
-            : id && (await api.updatePack(id)).updated
-              ? "插件包已更新"
-              : "插件包已是最新";
-      setDialog(undefined);
-      if (kind === "install") {
-        setSource("");
-        setRef("");
+      const pack = kind === "packs";
+      let message;
+      if (action === "remove") {
+        if (pack) await api.uninstallPack(id);
+        else await api.uninstallPlugin(id);
+        message = pack ? "插件包已卸载" : "插件已卸载";
+      } else {
+        const result = pack
+          ? await api.updatePack(id)
+          : await api.updatePlugin(id);
+        message = result.updated ? "插件已更新" : "插件已是最新";
       }
+      setRemoval(undefined);
       await refresh();
-      notify(t(label));
-    } catch (failure) {
-      setError(errorMessage(failure));
+      notify(t(message));
+    } catch (error) {
+      setError(sourceError(error, t));
     } finally {
       setPending("");
     }
@@ -102,10 +103,10 @@ export function PluginsView({
             disabled={!!pending}
             onClick={() => {
               setError("");
-              setDialog("install");
+              setAdding(true);
             }}
           >
-            {t("+ 安装插件包")}
+            {t("+ 添加插件")}
           </button>{" "}
           <button
             className="button"
@@ -126,80 +127,78 @@ export function PluginsView({
         <div className="empty">{t("正在读取插件与 Pack…")}</div>
       ) : (
         <>
-          <section className="plugin-list" aria-label={t("插件包")}>
-            <h2>{t("插件包")}</h2>
-            {!data.packs.length && (
-              <p className="muted">
-                {t("输入外部插件仓库地址即可安装插件包。")}
-              </p>
-            )}
-            {data.packs.map((pack) => (
-              <article className="plugin-row" key={pack.id}>
-                <div>
-                  <h3>
-                    {localizePack(locale, pack.name, pack)} <Tag>{pack.id}</Tag>
-                    {pack.version && <Tag>v{pack.version}</Tag>}
-                    {pack.source_type && (
-                      <Tag>
-                        {pack.source_type === "git"
-                          ? "Git · " +
-                            (pack.ref ?? "HEAD") +
-                            (pack.commit ? "@" + pack.commit.slice(0, 8) : "")
-                          : t("本地目录")}
-                      </Tag>
+          {!!data.packs.length && (
+            <section className="plugin-list" aria-label={t("插件包")}>
+              <h2>{t("插件包")}</h2>
+              {data.packs.map((pack) => (
+                <article className="plugin-row" key={pack.id}>
+                  <div>
+                    <h3>
+                      {localizePack(locale, pack.name, pack)}{" "}
+                      <Tag>{pack.id}</Tag>
+                      {pack.version && <Tag>v{pack.version}</Tag>}
+                      {pack.source_type && (
+                        <Tag>
+                          {pack.source_type === "git"
+                            ? "Git · " +
+                              (pack.ref ?? "HEAD") +
+                              (pack.commit ? "@" + pack.commit.slice(0, 8) : "")
+                            : t("本地目录")}
+                        </Tag>
+                      )}
+                    </h3>
+                    {pack.description && (
+                      <p>{localizePack(locale, pack.description, pack)}</p>
                     )}
-                  </h3>
-                  {pack.description && (
-                    <p>{localizePack(locale, pack.description, pack)}</p>
-                  )}
-                  {!!pack.plugins.length && (
-                    <p className="mono">{pack.plugins.join(" · ")}</p>
-                  )}
-                  {pack.error && <p className="plugin-error">{pack.error}</p>}
-                  {pack.source && (
-                    <p className="mono" title={pack.commit}>
-                      {pack.source}
-                    </p>
-                  )}
-                </div>
-                <div className="pack-buttons">
-                  <button
-                    aria-pressed={pack.enabled}
-                    aria-label={`${t(pack.enabled ? "停用" : "启用")} ${pack.id}`}
-                    className="button"
-                    type="button"
-                    disabled={!!pending}
-                    onClick={() => void change("packs", pack)}
-                  >
-                    {t(pack.enabled ? "停用" : "启用")}
-                  </button>
-                  {pack.source_type === "git" && (
+                    {!!pack.plugins.length && (
+                      <p className="mono">{pack.plugins.join(" · ")}</p>
+                    )}
+                    {pack.error && <p className="plugin-error">{pack.error}</p>}
+                    {pack.source && (
+                      <p className="mono" title={pack.commit}>
+                        {pack.source}
+                      </p>
+                    )}
+                  </div>
+                  <div className="pack-buttons">
                     <button
+                      aria-pressed={pack.enabled}
+                      aria-label={`${t(pack.enabled ? "停用" : "启用")} ${pack.id}`}
                       className="button"
-                      disabled={!!pending}
                       type="button"
-                      onClick={() => void manage("update", pack.id)}
-                    >
-                      {t("检查并更新")}
-                    </button>
-                  )}
-                  {pack.installed_at && (
-                    <button
-                      className="button"
                       disabled={!!pending}
-                      type="button"
-                      onClick={() => {
-                        setError("");
-                        setDialog(pack);
-                      }}
+                      onClick={() => void change("packs", pack)}
                     >
-                      {t("卸载")}
+                      {t(pack.enabled ? "停用" : "启用")}
                     </button>
-                  )}
-                </div>
-              </article>
-            ))}
-          </section>
+                    {pack.source_type === "git" && (
+                      <button
+                        className="button"
+                        disabled={!!pending}
+                        type="button"
+                        onClick={() => void manage("update", "packs", pack.id)}
+                      >
+                        {t("检查并更新")}
+                      </button>
+                    )}
+                    {pack.installed_at && (
+                      <button
+                        className="button"
+                        disabled={!!pending}
+                        type="button"
+                        onClick={() => {
+                          setError("");
+                          setRemoval({ item: pack, kind: "packs" });
+                        }}
+                      >
+                        {t("卸载")}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </section>
+          )}
           <section className="plugin-list" aria-label={t("插件")}>
             <h2>{t("插件")}</h2>
             {data.plugins.map((plugin) => (
@@ -210,9 +209,20 @@ export function PluginsView({
                       locale,
                       plugin.name,
                       packsById.get(plugin.pack_id ?? ""),
+                      plugin,
                     )}{" "}
                     <Tag>{plugin.id}</Tag>{" "}
                     {plugin.version && <Tag>v{plugin.version}</Tag>}
+                    {plugin.source_type === "git" && (
+                      <Tag>
+                        Git · {plugin.ref ?? "HEAD"}
+                        {plugin.commit && "@" + plugin.commit.slice(0, 8)}
+                        {plugin.subpath && " · " + plugin.subpath}
+                      </Tag>
+                    )}
+                    {plugin.source_type === "local" && (
+                      <Tag>{t("本地目录")}</Tag>
+                    )}
                   </h3>
                   <p>
                     {t(
@@ -225,6 +235,21 @@ export function PluginsView({
                     {plugin.pack_id &&
                       ` · ${localizePack(locale, packsById.get(plugin.pack_id)?.name ?? plugin.pack_id, packsById.get(plugin.pack_id))}`}
                   </p>
+                  {plugin.description && (
+                    <p>
+                      {localizePack(
+                        locale,
+                        plugin.description,
+                        packsById.get(plugin.pack_id ?? ""),
+                        plugin,
+                      )}
+                    </p>
+                  )}
+                  {plugin.source && (
+                    <p className="mono" title={plugin.commit}>
+                      {plugin.source}
+                    </p>
+                  )}
                   {!!plugin.actions.length && (
                     <p className="mono">
                       Actions · {plugin.actions.join(", ")}
@@ -250,86 +275,88 @@ export function PluginsView({
                 {plugin.builtin ? (
                   <Tag>{t("内置")}</Tag>
                 ) : (
-                  <button
-                    aria-pressed={plugin.enabled}
-                    aria-label={`${t(plugin.enabled ? "停用" : "启用")} ${plugin.id}`}
-                    disabled={
-                      !!pending ||
-                      (!!plugin.pack_id &&
-                        !data.packs.find(({ id }) => id === plugin.pack_id)
-                          ?.enabled)
-                    }
-                    className="button"
-                    type="button"
-                    onClick={() => void change("plugins", plugin)}
-                  >
-                    {t(plugin.enabled ? "停用" : "启用")}
-                  </button>
+                  <div className="pack-buttons">
+                    <button
+                      aria-pressed={plugin.enabled}
+                      aria-label={`${t(plugin.enabled ? "停用" : "启用")} ${plugin.id}`}
+                      disabled={
+                        !!pending ||
+                        (!!plugin.pack_id &&
+                          !data.packs.find(({ id }) => id === plugin.pack_id)
+                            ?.enabled)
+                      }
+                      className="button"
+                      type="button"
+                      onClick={() => void change("plugins", plugin)}
+                    >
+                      {t(plugin.enabled ? "停用" : "启用")}
+                    </button>
+                    {plugin.source_type === "git" && (
+                      <button
+                        type="button"
+                        className="button"
+                        disabled={!!pending}
+                        onClick={() =>
+                          void manage("update", "plugins", plugin.id)
+                        }
+                      >
+                        {t("检查并更新")}
+                      </button>
+                    )}
+                    {plugin.installed_at && (
+                      <button
+                        type="button"
+                        className="button"
+                        disabled={!!pending}
+                        onClick={() => {
+                          setError("");
+                          setRemoval({ item: plugin, kind: "plugins" });
+                        }}
+                      >
+                        {t("卸载")}
+                      </button>
+                    )}
+                  </div>
                 )}
               </article>
             ))}
           </section>
         </>
       )}
-      {dialog && (
+      {adding && (
+        <SourceDialog
+          api={api}
+          packs={data?.packs ?? []}
+          close={() => setAdding(false)}
+          installed={async () => {
+            await refresh();
+            setAdding(false);
+            notify(t("插件已安装"));
+          }}
+        />
+      )}
+      {removal && (
         <Modal
-          label={t(dialog === "install" ? "安装插件包" : "卸载插件包")}
+          label={t("卸载")}
           className="confirm-dialog"
           onClose={() => {
-            if (!pending) setDialog(undefined);
+            if (!pending) setRemoval(undefined);
           }}
         >
           <form
             className="confirm-body"
             onSubmit={(event) => {
               event.preventDefault();
-              if (dialog === "install") void manage("install");
-              else void manage("remove", dialog.id);
+              void manage("remove", removal.kind, removal.item.id);
             }}
           >
-            <h2>{t(dialog === "install" ? "安装插件包" : "卸载插件包")}</h2>
-            {dialog === "install" ? (
-              <div className="pack-form">
-                <label>
-                  {t("来源类型")}
-                  <select
-                    value={sourceType}
-                    onChange={(e) =>
-                      setSourceType(e.target.value as "git" | "local")
-                    }
-                  >
-                    <option value="git">Git</option>
-                    <option value="local">{t("本地目录")}</option>
-                  </select>
-                </label>
-                <label>
-                  {t("Git 地址或服务器路径")}
-                  <input
-                    required
-                    autoFocus
-                    value={source}
-                    onChange={(e) => setSource(e.target.value)}
-                  />
-                </label>
-                {sourceType === "git" && (
-                  <label>
-                    {t("分支、标签或提交（可选）")}
-                    <input
-                      value={ref}
-                      onChange={(e) => setRef(e.target.value)}
-                    />
-                  </label>
-                )}
-                <p className="muted">{t("请使用你信任的插件仓库。")}</p>
-              </div>
-            ) : (
-              <p>
-                {dialog.name} · {t("卸载后会保留源仓库和插件数据。")}
-              </p>
-            )}
+            <h2>{t(removal.kind === "packs" ? "卸载插件包" : "卸载插件")}</h2>
+            <p>
+              {removal.item.name} · {t("卸载后会保留源仓库和插件数据。")}
+            </p>
             {error && (
               <p className="notice error" role="alert">
-                {t(error)}
+                {error}
               </p>
             )}
             <div className="confirm-actions">
@@ -337,12 +364,12 @@ export function PluginsView({
                 type="button"
                 className="button"
                 disabled={!!pending}
-                onClick={() => setDialog(undefined)}
+                onClick={() => setRemoval(undefined)}
               >
                 {t("取消")}
               </button>
               <button type="submit" className="primary" disabled={!!pending}>
-                {t(dialog === "install" ? "安装" : "卸载")}
+                {t("卸载")}
               </button>
             </div>
           </form>
