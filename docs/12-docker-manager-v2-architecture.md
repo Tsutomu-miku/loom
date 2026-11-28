@@ -1,64 +1,69 @@
-# 12.「Docker 更新管理」插件 v2 架构重规划（`hub-pack-nas`）
+# 12.「Docker 更新管理」插件极简版架构规范（`hub-pack-nas`）
 
-> **背景**：在 QNAP 实机升级 `movie_pilot_v3`（3.2.9 → 3.2.16）时，v0.4.x 插件暴露出系统性设计缺陷——镜像刚启动到第 46 秒即被固定 45 秒窗口强杀回滚，回滚只切回了旧镜像却没有同步恢复已被 3.2.16 迁移的 SQLite 数据库，导致业务后端瘫痪；同时还暴露出配置三处分裂、Compose 镜像漂移、大镜像拉取黑盒超时、异常后页面无法恢复等结构性问题。
->
-> 本文档彻底重构 `hub-pack-nas` 内的 `docker-manager` 插件，使其真正成为**安全、可观测、可恢复、页面内一站式可控**的 NAS Docker 更新管理插件。
-
----
-
-## 一、v0.4.x 核心设计缺陷复盘（6 大根因）
-
-| 序号 | 现状问题（v0.4.x 代码实况） | 实际后果 | v2 根治方案 |
-| --- | --- | --- | --- |
-| **1. 假备份 + 盲回滚** | `backing_up` 只存了 Compose JSON 和 `docker image tag`，未备份配置/数据库卷；事后用 `mayHaveWritableData()` 一刀切禁用全部有状态容器回滚 | 95% NAS 容器都有可写卷，要么盲降镜像搞炸数据库，要么彻底丧失回滚能力 | 引入 **3 档服务更新画像** + **配置卷一致性快照（排除媒体大目录）** + **成对回滚（旧镜像 + 升级前数据快照）**，严禁“只降镜像不回数据” |
-| **2. 裸 `sha256` Override 污染与 Tag 漂移** | 用临时 `run_*.override.json` 把镜像覆写成裸 `sha256:...`；`crane pull` 导入后未推进原始 `repo:tag` | 升级后容器变成无 tag 孤儿，下次在 Container Station 或命令行正常重启/重部署会静默退回旧镜像 | **Tag-Forward 协议**：旧镜像打可追溯备份 tag → 原始 `repo:tag` 原子指向新镜像 → 用原始 Compose 重建，零 override 残留 |
-| **3. 僵化健康检查 + 启动黑盒** | 早期硬编码 45s 强杀慢启动容器；多数 NAS 容器（qBittorrent / IYUU / Alist 等）根本无 Docker `Healthcheck`；等待期看不到容器日志 | 首次迁移/慢启动被误判失败；失败后用户不知道卡在哪一步 | **自适应健康观测**：尊重 Docker `Healthcheck` + 支持服务自定义宽限期与 HTTP/TCP 探针 + 容器崩溃快速失败 + **脱敏启动日志实时展示** |
-| **4. 宿主机双代理冗余 + 配置三处分裂** | 宿主机同时跑 `docker-inventory-bridge` 与 `docker-update-executor`（双容器/双密钥/双配置）；`plugin.yaml`、`executor-config.json`、插件 KV 三处各自存范围、代理和保护名单 | 每次加栈都要改宿主机 JSON 并重启执行器；检查与拉取走两套不同代理配置 | 合并为**单一 `nas-docker-agent`**；宿主机只配置最小安全围栏（Compose 根目录白名单 + 备份根目录 + 防自杀列表），**业务策略 100% 页面内管理** |
-| **5. 900 秒黑盒单步 Action + 无恢复闭环** | 把拉取、备份、切换、验证耦合在一个大动作里；进入 `recovery_required` 后页面没有任何恢复按钮 | 大镜像拉取 4~5 分钟极易超时重来；出事后只能 SSH 手工救火 | 拆分为 **5 个可拆可合的原语**：`check_updates` / `stage_image`（预拉取）/ `backup_service` / `apply_update` / `recover_service`（原地看日志、重检、成对回滚、确认保留） |
-| **6. 检查与拉取工具链分裂** | 检查用 `docker buildx imagetools`（硬编码 11s 超时、报错笼统为 `registry_read_failed`），拉取又混用 `crane` 和 `docker pull` | 经常误报失败且看不清是代理不通、超时还是限流 | 统一由 `nas-docker-agent` 使用单一 Registry/镜像客户端（`crane` + 统一代理配置），输出精确错误码与耗时 |
+> **定位回归**：本规范取代早期过度设计的“快照/成对回滚/三档有状态画像/预拉取状态机”版本，回归用户最核心、最直接的 NAS 日常诉求：
+> 1. **自动发现全部容器**（同时支持 Compose 项目与 Container Station / `docker run` 独立容器，页面内直接开关保护，无后台隐藏只读墙）；
+> 2. **默认走 NAS 代理更新，绝不删除旧镜像**（零 `override.json` 污染，推进原 `repo:tag`）；
+> 3. **不做自动回滚**（绝不自动强杀或盲降镜像，避免慢启动/数据库迁移被误杀）；更新后仅观测状态，失败直接**看脱敏日志 + 一键手动切回旧版**（就算不用面板，也能在 Container Station 里直接看到并手动启动旧容器/旧镜像）；
+> 4. **暂不做定时自动更新**（仅手动点击单容器更新或批量更新）。
 
 ---
 
-## 二、v2 总体架构：单一 Host Agent + 5 原语状态机
+## 一、瘦身清单（明确砍掉什么 vs 保留什么）
+
+| 类别 | 决策 | 说明 |
+| --- | --- | --- |
+| 配置卷 `tar.gz` 备份/快照、路径白名单、体积限额、成对数据回滚 | **❌ 彻底移除** | 过度复杂且运维心智负担高；Docker 旧镜像默认本就不会删，出错由人工看日志决定如何处理 |
+| 自动回滚（超时自动强杀/降级） | **❌ 彻底移除** | 慢启动或首次数据库迁移时自动强杀回滚反而会破坏业务；统一改为只观测状态 + 保留现场 |
+| 3 档有状态画像、单服务策略抽屉、自定义 HTTP 探针 | **❌ 彻底移除** | 页面零策略负担，不需要逐个服务配置画像或备份卷 |
+| 独立「预拉取（`stage_image`）」步骤与按钮 | **❌ 彻底移除** | 点击「更新」时直接走代理拉取并切换（若本地已存在同 ID 目标镜像则自动跳过下载复用） |
+| 后台写死的 `mutationRoots` 只读墙 / 禁止更新独立容器 | **❌ 彻底移除** | 所有发现的 Compose 容器和独立容器均纳管；只保留防自杀锁 + 页面内开关的保护名单 |
+| 定时自动更新（Cron 自动升容器） | **❌ 暂不实现** | 按用户确认当前版本仅提供手动单条/批量更新 |
+| 单一 Host Agent（`nas-docker-agent.mjs`） | **✅ 保留并精简** | 统一承担发现、代理检查/拉取、更新、手动切回旧版、脱敏日志；控制面与 AI 绝不挂载 `docker.sock` |
+| Tag-Forward（推进原 `repo:tag`、不生成 `override.json`） | **✅ 保留** | 升级后与原始 `docker-compose.yml` 和 Container Station 保持一致，不产生裸 `sha256` 漂移 |
+| 独立容器克隆 + 改名 `<原名>-prev` 留底 | **✅ 新增** | 独立容器与 Compose 统一体验；旧容器改名保留不删，面板或 Container Station 均可直接手动启动 |
+| QNAP `/tmp` 零写入 + 日志脱敏 + 人机分流审批 | **✅ 保留** | 大镜像临时包写 `stateDir/tmp`；日志自动脱敏；人类页面原地确认，AI 调用走审批队列 |
+
+---
+
+## 二、总体架构
 
 ```mermaid
 flowchart LR
   subgraph Core["nas-hub 微内核（无 docker.sock）"]
-    UI["docker-manager L2 Web UI<br/>(一屏闭环 + 策略抽屉 + 恢复栏)"]
-    Host["docker-manager Host 插件<br/>(KV 策略真源 + 5 原语 Actions)"]
+    UI["docker-manager L2 Web UI<br/>(一屏列表 · 代理与保护设置 · 日志 · 切回旧版)"]
+    Host["docker-manager Host 插件<br/>(KV 存设置/保护名单 · 3 个 Actions)"]
     UI <--> Host
   end
 
   subgraph HostAgent["宿主机单一代理：nas-docker-agent"]
-    API["受控语义 HTTP API<br/>(单一 Bearer Token + 最小安全围栏)"]
-    Disc["自动拓扑发现<br/>(Docker Engine + Compose Labels)"]
-    Fetch["统一镜像器<br/>(crane 检查/预拉取 + Tag-Forward)"]
-    Snap["配置卷快照器<br/>(排除媒体大目录 + Manifest 校验)"]
-    Exec["切换与自适应健康观测<br/>(Compose up + 脱敏日志 + 恢复)"]
-    API --> Disc & Fetch & Snap & Exec
+    API["受控 HTTP API (Bearer Token)"]
+    Disc["自动发现<br/>(Compose + 独立容器)"]
+    Pull["代理拉取 & Tag-Forward<br/>(crane · 永不删旧镜像)"]
+    Switch["切换与手动切回旧版<br/>(Compose up / 独立容器改名 -prev)"]
+    Logs["状态观测 & 脱敏日志"]
+    API --> Disc & Pull & Switch & Logs
   end
 
-  Host -- "HTTPS/HTTP + Token" --> API
-  Exec --> Docker["QNAP Docker Engine & Compose"]
-  Fetch -. "可选 NAS 代理 (mihomo)" .-> Reg["Container Registries"]
+  Host -- "HTTP + Token" --> API
+  Switch --> Docker["QNAP Docker Engine & Compose"]
+  Pull -. "默认走 NAS 代理 (可关)" .-> Reg["Container Registries"]
 ```
 
-### 安全边界铁律（保持不变）
-1. **`nas-hub` 控制面与 AI Agent 容器绝不挂载 `docker.sock`**；只有 `nas-docker-agent` 持有最小范围宿主机权限。
-2. **宿主机硬编码防自杀围栏**：`nas-docker-agent` 拒绝修改自身、`nas-hub` 控制面容器、`debian-runtime`（AI 运行时）以及未挂载到白名单根目录之外的任何 Compose 路径。
-3. **QNAP `/tmp` 零写入**：镜像导出包、临时快照归档一律落在 `stateDir`（位于 `~/workspace/...` 或持久卷），并在 `finally` 中清理。
-4. **日志强制脱敏**：所有返回给控制面与前端的容器启动日志自动过滤常见 Token / Cookie / Password / `API_TOKEN` / `GITHUB_TOKEN` 模式，绝不泄露密钥。
-5. **人机分流审批不变**：AI Agent 调用写/恢复动作始终强制进 `pending_approval`；人类管理员在页面确认后携带 `confirmed: true` 原地执行并记入 SQLite 审计。
+### 安全边界铁律
+1. **`nas-hub` 控制面与 AI Agent 绝不挂载 `docker.sock`**，所有宿主机 Docker 操作只经 `nas-docker-agent` 的受控语义接口。
+2. **防自杀硬锁（`selfLockContainers`）**：`nas-docker-agent` 在后端硬编码禁止停止/重建自身、`nas-hub` 控制面容器、`debian-runtime`（及自身运行容器 ID），不可从页面解除。
+3. **默认保护代理容器**：插件 KV 初始化时默认将匹配 `mihomo` / `clash` 的容器加入页面保护名单（防止批量更新时顺手停掉代理导致后续拉镜像失败），用户可直接在页面查看和开关。
+4. **QNAP `/tmp` 零写入**：`crane pull` 生成的临时镜像包必须落在 `stateDir/tmp/`（数据盘目录），导入完成后在 `finally` 中删除；绝不写 `/tmp`。
+5. **敏感信息零泄露**：容器日志返回前自动脱敏常见密钥/Token/密码；独立容器克隆规格落盘文件权限为 `0600`，严禁把容器 `Env` 打印到任何日志。
+6. **人机分流审批不变**：人类管理员在页面确认弹窗点击后携带 `confirmed: true` 原地执行；AI Agent 调用 `apply_update` / `rollback_previous` 始终强制走审批队列。
 
 ---
 
 ## 三、宿主机单一代理：`nas-docker-agent` 契约
 
-将原有 `docker-inventory-bridge.mjs` 与 `docker-update-executor.mjs` 合并为 **`deploy/nas-docker-agent.mjs`**（单一进程/容器、单一配置文件、单一 Token）。
+单一脚本 **`deploy/nas-docker-agent.mjs`**，单一配置文件 **`agent-config.json`**，单一 Bearer Token（恒定时间比对）。
 
-### 3.1 最小宿主机围栏配置（`agent-config.json`）
-
-宿主机不再硬编码每个业务服务；新增 Compose 项目时只需其位于授权根目录内即可自动被发现：
+### 3.1 极简配置（`agent-config.json`）
 
 ```json
 {
@@ -66,119 +71,146 @@ flowchart LR
   "dockerBin": "/usr/local/bin/docker",
   "craneBin": "/state/tools/crane",
   "composeRoots": [
-    "/share/CACHEDEV1_DATA/.qpkg/container-station/data/application",
-    "/share/homes/tsutomu/workspace/fixtures"
+    "/share/CACHEDEV1_DATA/.qpkg/container-station/data/application"
   ],
-  "backupDir": "/state/backups",
-  "backupAllowedRoots": [
-    "/share/Container",
-    "/share/homes/tsutomu/workspace/fixtures"
-  ],
-  "backupExcludedPathPatterns": [
-    "/share/share/video",
-    "/downloads",
-    "/media",
-    "/cache",
-    "/tmp"
-  ],
-  "maxBackupSizeMb": 512,
-  "maxBackupsPerService": 3,
-  "registryProxy": "http://mihomo:7890",
+  "defaultProxyUrl": "http://mihomo:7890",
   "selfLockContainers": ["nas-hub", "nas-docker-agent", "debian-runtime"],
   "defaultProtectedPatterns": ["mihomo", "clash"]
 }
 ```
 
-### 3.2 REST API 契约
+> 说明：`composeRoots` 仅需以只读方式（`:ro`）挂载进 `nas-docker-agent` 供 `docker compose` 读取原始编排文件（Tag-Forward 绝不修改原 Compose 文件）。不再存在 `mutationRoots`、`backupDir`、`backupAllowedRoots` 等复杂白名单。
+
+### 3.2 极简 REST API（6 个接口）
 
 | 接口 | 用途 | 关键输入 / 输出 |
 | --- | --- | --- |
-| `GET /v1/capabilities` | 汇报代理运行态能力 | `proxyAvailable`、`composeRoots`、`backupEnabled`、`stateDirFreeMb`、`agentVersion` |
-| `GET /v1/inventory` | 自动发现宿主机全部容器与元数据 | 每个容器返回：`stack`、`service`、`container`、`image`、`imageId`、`state`、`healthStatus`、`healthcheck`（含 `startPeriodSec`/`intervalSec`/`retries`/`timeoutSec`）、`composeFiles`、`mounts`（区分 `rw` 配置卷与排除的媒体/缓存卷）、`managementStatus`（`managed` \| `unmounted_compose` \| `standalone` \| `host_locked`）、`stagedImageId?`、`pendingAttentionRunId?` |
-| `POST /v1/registry/check` | 统一检查镜像远端摘要 | 入参 `{ items: [{ stack, service, image, localImageId }], pullMode: "proxy" \| "daemon", timeoutMs? }`；统一走 `crane`（或 Registry HTTP），返回精确状态与错误码（`timeout` / `proxy_unreachable` / `rate_limited` / `auth_required` / `platform_unavailable` / `local_only` / `pinned`） |
-| `POST /v1/images/stage` & `GET /v1/images/stage/:jobId` | 异步预拉取目标镜像到本地并校验 Digest | 不碰线上容器！返回实时阶段 `resolving` → `downloading` → `importing` → `verified` \| `failed`，记录耗时与本地 `targetImageId`；已存在同 ID 镜像时秒返回 `cached: true` |
-| `POST /v1/backups` & `GET /v1/backups/:stack/:service` | 创建/列出服务配置卷快照 | 支持 `mode: "stop_and_archive"`（短暂停服保证 SQLite 等文件一致性 → `tar.gz` 打包白名单内的配置卷 → 立即重启）或可选只读/钩子快照；写入 `manifest.json`（含 `backupId`、时间、原镜像 ID、卷路径映射、压缩包 SHA256、体积）并自动轮转保留最近 `maxBackupsPerService` 份 |
-| `POST /v1/updates` & `GET /v1/updates/:runId` | 执行受控切换与自适应健康观测 | 入参含 `stack`, `service`, `currentImageId`, `targetImageId`, `manifestDigest`, `pullMode`, `serviceProfile`（状态档位、备份卷列表、最小宽限期、可选 HTTP/TCP 探针、失败策略）；返回实时阶段、探针详情、快照 ID、错误详情 |
-| `POST /v1/recover` | 对 `needs_attention` 服务执行人工可控恢复 | 入参 `{ runId, action: "recheck_health" \| "paired_rollback" \| "accept_current" \| "image_only_rollback", extraWaitSec?, confirmImageOnlyRisk?: boolean }` |
-| `GET /v1/containers/:stack/:service/logs?tail=80` | 读取脱敏后的容器启动日志与最新 Healthcheck 输出 | 返回 `{ lines: string[], healthLog: string[], containerState, exitCode, oomKilled, restartCount }` |
+| `GET /v1/capabilities` | 代理能力与状态 | `agentVersion`、`defaultProxyUrl`、`proxyReachable`、`stateDirFreeMb`、`selfLockContainers` |
+| `GET /v1/inventory` | 自动发现宿主机全部容器 | 返回全部 Compose 与独立容器：`targetKey`（`compose:<stack>:<service>` 或 `standalone:<name>`）、`sourceType`（`compose` \| `standalone`）、`stack?`、`service?`、`containerName`、`containerId`、`image`、`normalizedImage`、`imageId`、`state`、`healthStatus`、`selfLocked`、`selfLockReason?`、`canRollback`、`previousVersion?` |
+| `POST /v1/registry/check` | 批量/单条检查远端镜像更新 | 入参 `{ items: [{ targetKey, image, localImageId }], useProxy: boolean, proxyUrl?: string, timeoutMs?: number }`；统一走 `crane`，返回 `status`（`up_to_date` \| `update_available` \| `pinned` \| `local_only` \| `error`）、`targetImageId?`、`manifestDigest?`、`errorCode?`（`proxy_unreachable` \| `timeout` \| `rate_limited` \| `auth_required` \| `platform_unavailable` \| `registry_error`） |
+| `POST /v1/updates` & `GET /v1/updates/:runId` | 执行单条更新（支持异步轮询阶段） | 入参 `{ targetKey, expectedCurrentImageId?, targetImageId?, useProxy: boolean, proxyUrl?: string, pullTimeoutMs?: number }`；返回阶段 `pulling` → `tagging` → `recreating` → `observing` → `updated` \| `starting` \| `check_logs` \| `failed`，附 `previousVersion`、`containerState`、`logsTail?`、`error?` |
+| `POST /v1/rollback` | 手动切回旧版 | 入参 `{ targetKey }`；Compose 恢复旧镜像 tag 并重建，独立容器停删新容器并将 `<name>-prev` 改回原名启动；返回 `status`、`containerState`、`logsTail?` |
+| `GET /v1/containers/:targetKey/logs?tail=100` | 读取脱敏容器日志与运行态 | 返回 `{ lines: string[], healthLog: string[], state, healthStatus, exitCode, oomKilled, restartCount }` |
 
 ---
 
-## 四、核心机制详设（根治 MoviePilot 类故障）
+## 四、核心执行机制（Compose + 独立容器统一）
 
-### 4.1 有状态服务 3 档画像（自动识别 + 页面可配）
+### 4.1 自动发现与 `-prev` 留底容器归属
+- 通过 Docker Engine API（`/var/run/docker.sock`）列出所有容器（`all=1`）并 `inspect`。
+- **分类规则**：
+  - 容器带有 `com.docker.compose.project` + `com.docker.compose.service`，且其 `com.docker.compose.project.config_files` 在 `nas-docker-agent` 内可读且包含该服务定义 → `sourceType: "compose"`，`targetKey: "compose:<stack>:<service>"`。
+  - 其他全部容器（Container Station 单独创建、`docker run` 创建、或编排文件已不存在的容器）→ `sourceType: "standalone"`，`targetKey: "standalone:<containerName>"`。
+- **优雅收纳 `-prev` 留底容器**：
+  - 凡是在 `${stateDir}/history.json` 中登记为某容器 `prevContainerName`（`<name>-prev`）且当前处于**已停止状态**的容器，不作为独立行重复刷屏，而是自动关联到父容器 `<name>` 的 `canRollback: true` + `previousVersion` 字段上。
+  - 若用户在 Container Station 手动启动了 `<name>-prev`（处于 `running` 状态），则正常展示，避免“运行中容器被隐藏”。
+- **实时校验 `canRollback`**：每次 `GET /v1/inventory` 都会核验 `history.json` 中记录的旧镜像/旧容器是否仍存在于 Docker，防止手工清理后按钮点空。
 
-插件根据 `GET /v1/inventory` 的挂载卷信息，为每个纳管服务自动推断默认画像，用户可在页面的 **「服务策略」** 抽屉中随时调整（存入插件 KV）：
+### 4.2 默认走代理拉取 + 永不删旧镜像 + Tag-Forward
+1. **镜像名规范化**：
+   - 若引用带 `@sha256:...` 或为裸 `sha256:...`，检查阶段标为 `pinned`（禁止覆盖更新）。
+   - 若省略 tag（如 `ghcr.io/alexta69/metube`），自动规范化为 `ghcr.io/alexta69/metube:latest`。
+2. **走代理拉取（已存在则直接复用）**：
+   - 若目标 `targetImageId` 已在本地 Docker 中存在（`docker image inspect` 命中），跳过下载直接复用。
+   - `useProxy === true`（默认）：使用 `execFile` 调用 `crane pull --platform <hostArch> <normalizedImage> <stateDir>/tmp/<runId>.tar`（通过子进程环境变量注入 `HTTP_PROXY` / `HTTPS_PROXY`，禁止拼接 shell 命令；超时默认 420 秒）→ `docker image load -i <tar>` → 校验导入后的镜像 ID 匹配 `targetImageId` → 在 `finally` 中删除临时 `.tar`。
+   - `useProxy === false`：直连执行 `crane pull`（不注入代理）或 `docker pull <normalizedImage>`，校验镜像 ID。
+   - `proxyUrl` 必须校验为合法 `http://` / `https://` / `socks5://` URL，若页面未填则回退 `agent-config.json` 中的 `defaultProxyUrl`。
+3. **保留旧镜像（绝不删除）+ Tag-Forward**：
+   - 记录当前容器镜像 ID `oldImageId`。
+   - 为旧镜像打一个人类可读的留底标签：`docker image tag <oldImageId> <repo>:<tag>-prev`（例如 `jxxghp/moviepilot-v2:latest-prev`），方便在 Container Station 镜像列表中直接辨认，不留匿名 `<none>` 悬空镜像。**严禁执行任何 `docker rmi` 或 `docker image prune`！**
+   - Tag-Forward：`docker image tag <targetImageId> <repo>:<tag>`，将原标签原子推进到新镜像，**零 `override.json` 文件**。
 
-| 画像类型 | 自动识别规则 | 升级前行为 | 验证失败时行为 |
-| --- | --- | --- | --- |
-| **`stateless`（无状态）** | 无任何 `RW=true` 的 bind/volume 挂载 | 仅备份旧镜像 tag + Compose 快照 | **自动回滚**（Tag 复原 + Compose 重建 + 校验健康） |
-| **`stateful_with_backup`（有状态·已配快照）** | 有 `RW=true` 挂载且至少勾选 1 个在 `backupAllowedRoots` 内、非媒体排除路径的配置卷（如 `/share/Container/movie-pilot-v3/config`） | 切换前先执行配置卷一致性快照（停服打包 → 记录 `RestoreManifest`），校验包体积 `<= maxBackupSizeMb` 且磁盘空间充足 | **严禁静默裸降镜像！** 立即进入 `needs_attention` 保留现场，页面原地提供：`继续观察重检` / `成对回滚（旧镜像 + 升级前快照）` / `确认保留当前版` |
-| **`stateful_no_backup`（有状态·未开快照）** | 有 `RW=true` 挂载但用户关闭快照，或卷不在备份白名单内 | 确认弹窗**显式标黄警告**「未开启数据快照，升级后若发生数据库迁移将无法自动回滚」 | **保留现场**进入 `needs_attention`，页面提供 `查看日志` / `继续观察重检` / `确认保留当前版`（仅在用户二次勾选高风险确认后才允许 `image_only_rollback`） |
+### 4.3 切换容器（两条清晰路径）
 
-> **关键细节（防止误打包几 TB 媒体库）**：自动推断候选备份卷时，默认只勾选挂到 `/config`、`/data`、`/app/data`、`/opt/*/data` 等小体积配置路径且位于 `backupAllowedRoots` 下的卷；自动排除 `backupExcludedPathPatterns`（如 `/share/share/video`、`/downloads`、`/media`、`/cache`），且打包前预检源目录大小超过 `maxBackupSizeMb` 则拒绝并提示用户精确选卷。
+#### 路径 A：Compose 容器
+1. 执行原生 Compose 重建单服务：
+   ```bash
+   docker compose --project-directory <projectDir> -p <stack> -f <composeFile1> ... \
+     up -d --no-deps --pull never --no-build --force-recreate <service>
+   ```
+2. 写入 `${stateDir}/history.json`（原子写入，权限 `0600`）：记录 `kind: "compose"`、`stack`、`service`、`declaredRepoTag`、`oldImageId`、`prevImageTag`、`newImageId`、`updatedAt`。
 
-### 4.2 零 Override 漂移的「Tag-Forward」切换与成对回滚协议
+#### 路径 B：独立容器（Docker Engine API 克隆 + 改名 `<原名>-prev` 留底）
+直接通过 Unix Socket（`/var/run/docker.sock`）调用 Docker Engine HTTP API，比拼接 `docker run` 参数更精准可靠：
+1. **采集原容器与旧镜像规格**：`GET /containers/<oldId>/json` 与 `GET /images/<oldImageId>/json`，将完整克隆规格保存到 `${stateDir}/standalone/<name>.json`（权限 `0600`，绝不写入日志）。
+   - **完整保留**：`Config`（`Env`、`Labels` 含 `com.qnap.qcs.*`、`WorkingDir`、`User`、`ExposedPorts`、`Volumes`、`Tty`、`OpenStdin`、`StopSignal`、`StopTimeout`；仅当 `Hostname` 不等于旧容器 12 位短 ID 时才保留自定义 `Hostname`；仅当 `Healthcheck` 与旧镜像不同时才保留用户覆盖）、`HostConfig`（`Binds`、`Mounts`、`PortBindings`、`RestartPolicy`、`NetworkMode`、`Privileged`、`CapAdd`/`CapDrop`、`Devices`、`ExtraHosts`、`ShmSize`、`Memory`、`NanoCpus`、`LogConfig` 等）及全部附加网络（保留用户 `Aliases` 与静态 `IPAMConfig`，排除旧容器短 ID 别名）。
+   - **经典避坑（`Entrypoint` / `Cmd`）**：对比旧容器与旧镜像的默认 `Entrypoint` 和 `Cmd`，**仅当用户显式覆盖过时才保留**；否则省略，让新容器自动继承新镜像的默认启动入口。
+2. **先停旧容器并改名 `<原名>-prev`（不删！）**：
+   - `POST /containers/<oldId>/stop?t=30`；
+   - 若历史遗留的 `<name>-prev` 容器已存在：
+     - 处于停止状态 → `DELETE /containers/<stalePrevId>`（仅删旧容器外壳，旧镜像仍在 Docker 中）；
+     - 若 `<name>-prev` 当前正在运行 → 拒绝覆盖并报错提示，绝不误杀运行中容器；
+   - `POST /containers/<oldId>/rename?name=<name>-prev`。
+3. **用原名创建并启动新容器**：
+   - `POST /containers/create?name=<name>`（`Image` 设为已推进的 `<repo>:<tag>`）；
+     - *创建期兜底*：若 `create` API 本身直接报错（新容器尚未创建/启动），立即将 `<name>-prev` 改回 `<name>` 并重新启动，避免参数异常把原容器晾在停机态；
+   - 若原容器挂载了多个自定义网络（非 `host`/`none`/`container:*` 模式），对额外网络依次调用 `POST /networks/<net>/connect`；
+   - `POST /containers/<newId>/start`。
+4. 写入 `${stateDir}/history.json`：记录 `kind: "standalone"`、`containerName`、`prevContainerName: "<name>-prev"`、`declaredRepoTag`、`oldImageId`、`prevImageTag`、`newImageId`、`updatedAt`。
 
-彻底废弃 `run_<id>.override.json` 覆写裸 `sha256` 的做法：
+### 4.4 只观测不自动回滚 + 手动「切回旧版」
 
-1. **安全留底旧镜像**：
-   `docker image tag <currentImageId> nashub-backup/<stack>-<service>:<YYYYMMDDHHmmss>-<shortOldId>`
-2. **预拉取并校验目标镜像**：
-   若本地尚未缓存 `targetImageId`，按 `pullMode` 拉取并校验 `inspect.Id === targetImageId`（大文件临时 tar 放 `stateDir`，绝不碰 `/tmp`）。
-3. **（有状态且启用快照时）创建升级前一致性快照**：
-   停止单服务容器 → 打包选定配置卷至 `backupDir/<stack>/<service>/<backupId>/volumes.tar.gz` 并计算 SHA256 → 写 `manifest.json`。
-4. **原子推进声明 Tag 并用原生 Compose 重建**：
-   - 若服务在 Compose 中声明为 `repo:tag`（如 `jxxghp/moviepilot-v2:latest`）：执行 `docker image tag <targetImageId> <declaredRepoTag>`；
-   - 执行原生 Compose：`docker compose --project-directory <dir> -p <stack> -f <composeFiles...> up -d --no-deps --pull never --no-build --force-recreate <service>`；
-   - 完成后容器与基础 `docker-compose.yml` **100% 保持一致**，未来在 Container Station 或 CLI 重建不会发生任何版本退化！
-5. **成对回滚（`paired_rollback`）步骤**：
-   - 校验目标 `backupId` 的 `manifest.json` 与压缩包 SHA256 完整；
-   - 停止当前异常容器；
-   - 将当前故障期的数据卷先移存/快照一份到 `backupDir/<stack>/<service>/<backupId>/failed-attempt/`（防止误操作丢数据）；
-   - 将升级前快照精确还原回原配置卷路径；
-   - 将 `<declaredRepoTag>` 通过 `docker image tag <currentImageId> <declaredRepoTag>` 恢复指向旧镜像；
-   - 原生 Compose `up -d --no-deps --pull never --no-build --force-recreate <service>` 启动并跑健康检查；验证通过后标记 `rolled_back`（`restore_mode: "paired_image_and_data"`）。
+#### 更新后只读观测（绝不干预现场）
+- 启动新容器后进行轻量状态观测：
+  - 无 Docker `Healthcheck`：观察 10~15 秒，确认进程保持 `running` 无退出/OOM → 返回 `updated`。
+  - 有 Docker `Healthcheck`：轮询至 `healthy` 即立刻返回 `updated`；若超过观测窗口（如 `min(StartPeriod + 30s, 90s)`）仍处于 `starting` → 返回 **`starting`**（提示「容器仍在启动中，未做自动干预，可查看日志或稍后刷新」）。
+  - 一旦检测到 `exited` / `dead` / `OOMKilled` / `unhealthy` → 立即结束观测，返回 **`check_logs`** 并附带脱敏尾日志。
+- **无论何种结果，绝不自动停止、删除或回滚容器！**
 
-### 4.3 自适应健康观测（Adaptive Health Monitor）
+#### 手动「切回旧版」（`POST /v1/rollback`）
+用户查看日志或实际使用发现新版有问题时，在页面行内点击 **`[切回旧版]`**（随时可用，不限于报错态）：
+- **Compose 容器**：
+  1. 校验 `oldImageId` 仍在本地 Docker；
+  2. `docker image tag <oldImageId> <declaredRepoTag>`；
+  3. `docker compose ... up -d --no-deps --pull never --no-build --force-recreate <service>`；
+  4. 轻量观测并返回最新状态与日志。
+- **独立容器**：
+  1. 校验 `<name>-prev` 容器存在（若用户已在 Container Station 手动删掉 `-prev`，给出清晰提示）；
+  2. 停止并删除当前异常的新容器 `<name>`（新镜像仍保留在 Docker 中，不删镜像）；
+  3. 若 `oldImageId` 仍在本地，同步把 `<declaredRepoTag>` 指回 `oldImageId` 保持标签一致；
+  4. 将 `<name>-prev` 改回 `<name>` 并 `start`；
+  5. 清除该条记录的 `prevContainerName`，轻量观测并返回最新状态与日志。
 
-- **时间窗口计算**：
-  - 声明了 Docker `Healthcheck`：`window = max(serviceProfile.minHealthWaitSec ?? 60, StartPeriod + Retries * Interval + Timeout)`；
-  - 未声明 Docker `Healthcheck`：若配置了 `customProbe`（HTTP `GET` 期望状态码 / TCP 端口连通），按 `customProbe` 验证（默认宽限 `serviceProfile.minHealthWaitSec ?? 30`）；否则执行 `livenessWindow`（默认 15s）进程稳定性观察。
-- **快速失败（Fast-Fail）**：等待期间每秒轮询容器状态，一旦检测到 `OOMKilled === true`、`State.Status === "exited"`（非 0 退出码）、`State.Status === "dead"` 或 `RestartCount` 增长超过 1 次，立即结束等待并记录精确失败原因（`container_exited` / `oom_killed` / `crash_loop`），不必傻等满窗口。
-- **慢启动区分**：若超时截止时容器仍 `Running` 且 `Health.Status === "starting"`，失败原因明确标记为 **`startup_timeout`**（而非笼统的 `health_check_failed`），引导用户先看启动日志再决定「继续等待 60s 重检」还是「成对回滚」。
+> **离线兜底价值**：即使 `nas-hub` 面板本身离线，用户在 QNAP Container Station 里也能直接看到停机留底的 `<原名>-prev` 容器和 `<repo>:<tag>-prev` 镜像，手动停掉新版、点启动旧版即可秒级恢复。
 
 ---
 
-## 五、插件 Actions 与页面内交互（v2）
+## 五、插件 Actions 与极简 L2 Web UI（中英文双语）
 
-### 5.1 5 个正交 Action（同时暴露给 Web / CLI / MCP）
+### 5.1 精简为 3 个 Actions（Web / CLI / MCP 共用）
+
+`plugins/docker-manager/plugin.yaml` 配置仅保留 `agent_url` 与 `agent_token`（`x-secret: true`）：
 
 | Action ID | 风险 | 作用 |
 | --- | --- | --- |
-| `check_updates` | `read` | 发现并检查容器远端更新状态，返回精确错误码、已预拉取状态、有状态卷画像与纳管状态 |
-| `stage_image` | `write` | 预拉取目标镜像到本地并校验 Digest（不动运行中容器，可安全提前批量拉取） |
-| `backup_service` | `confirm` | 为指定有状态服务创建升级前配置卷快照（独立可调用，也由 `apply_update` 自动联动） |
-| `apply_update` | `confirm` | 按服务策略执行切换（自动复用已预拉取镜像 + 按画像备份 + Tag-Forward 重建 + 自适应验证） |
-| `recover_service` | `confirm` | 对 `needs_attention` 服务执行 `recheck_health` / `paired_rollback` / `accept_current` / `image_only_rollback` |
+| `check_updates` | `read` | 发现全部 Compose + 独立容器，并通过代理（或直连）检查镜像更新 |
+| `apply_update` | `confirm` | 更新指定的一个或多个容器（代理拉取 + 保留旧镜像/旧容器 + 切换 + 只读观测） |
+| `rollback_previous` | `confirm` | 手动将指定容器切回旧版（旧镜像 / `<原名>-prev`） |
 
-### 5.2 页面内一站式 UX 升级（中英文同步）
+插件 KV 仅持久化一份极简 `settings` 对象：
+```json
+{
+  "useProxy": true,
+  "proxyUrl": "",
+  "pullTimeoutSec": 420,
+  "protectedTargets": ["compose:media:mihomo", "standalone:mihomo"]
+}
+```
+（首次读取时自动按 `defaultProtectedPatterns` 为匹配的代理容器填充默认保护项，之后完全以用户在页面保存的 KV 为准。）
 
-1. **顶部栏与全局设置抽屉**：
-   - 按钮区：`[全局设置]` `[预拉取已选 (N)]` `[更新已选 (N)]` `[检查更新]`；
-   - **`全局设置` 抽屉**（替代旧版单薄的「安全设置」，持久化在插件 KV）：
-     - **网络与拉取**：默认拉取方式（`使用 NAS 代理` / `Docker 服务默认`）、检查超时、拉取超时；
-     - **保护名单**：按项目或单服务一键开关保护，清晰区分「宿主机防自杀锁定（只读展示原因）」与「用户保护项（随时开关）」；
-     - **代理状态与磁盘摘要**：直接显示 `nas-docker-agent` 连接状态、代理可用性与备份目录剩余空间。
-2. **高密度服务列表**：
-   - 清晰展示服务状态徽标、有状态画像徽标（如 `有状态 · 已配快照`、`有状态 · 无快照`、`无状态`）、预拉取就绪徽标（`✓ 镜像已就绪`）；
-   - 非 Compose 或 Compose 目录未挂载到 Agent 的容器不再隐身，明确展示 `独立容器（仅只读检查）` / `未挂载 Compose 目录`；
-   - 每行操作清晰直接：
-     - 可更新未预拉取：`[预拉取]` `[更新]` `策略`
-     - 可更新已预拉取：`[秒级更新]` `策略`
-     - 查询失败：显示具体原因（如 `代理不可达` / `拉取超时` / `Registry 限流`）+ `[重试]`
-     - **`needs_attention`（需处理）**：行内醒目琥珀/红条 + 精确原因（如 `启动超时，容器仍在初始化`）+ **`[查看日志]` `[继续检查]` `[成对回滚]` `[保留当前版]`**！
-3. **行内「服务策略」侧滑抽屉（零后台改 JSON）**：
-   - 点任意服务的 `策略`，页面内直接配置：是否保护锁定、服务类型（无状态 / 有状态）、勾选要备份的配置卷（自动灰显排除的媒体大目录）、自定义健康检查最小等待秒数、可选 HTTP 探针路径，以及查看/管理该服务的历史快照列表。
-4. **原地实时阶段与脱敏日志面板**：
-   - 执行 `stage_image` / `apply_update` / `recover_service` 时，行内直接展示阶段进度条（`1/5 预检 → 2/5 预拉取 → 3/5 数据快照 → 4/5 切换容器 → 5/5 健康检查`），并可一键展开该容器的实时脱敏启动日志与探针输出。
+### 5.2 一屏极简 L2 Web UI（同步支持中文 / 英文）
+
+1. **顶部工具栏**：
+   - 主按钮：**`[检查更新]`**、**`[批量更新 (N)]`**（按顺序逐个更新所选/全部有更新且未保护的容器）、**`[设置]`**；
+   - 筛选条：`全部` / `有更新` / `需关注` / `已保护` + 来源筛选（`全部` / `Compose` / `独立容器`）+ 搜索框。
+2. **轻量「设置」弹窗/抽屉（只有 2 块）**：
+   - **代理设置**：开关「拉取镜像默认走 NAS 代理」（默认开）、代理地址输入框（留空则使用 Agent 默认地址并显示占位提示）、拉取超时秒数（默认 420s）；
+   - **保护名单快捷管理**：一键「保护全部 / 取消全部保护（防自杀项除外）」以及防自杀锁定说明。
+3. **统一容器列表（按 Compose 项目分组 +「独立容器」分组）**：
+   - **无任何令人困惑的「只读」标签**；所有普通 Compose 与独立容器都在行内直接提供**保护开关**（防自杀容器显示锁定图标与原因，如「防止更新自身导致中断」；`mihomo` 默认打开保护并提示「默认保护代理容器」）。
+   - 每行清晰呈现：勾选框、容器名 + 来源标签（`Compose` / `独立容器`）+ 实时运行态圆点、镜像标签与短 ID、更新状态徽标（`最新` / `有更新` / `更新中` / `已更新` / `仍在启动` / `启动异常 · 请看日志` / `检查失败` + 行内 `重试`）、保护开关、行内操作按钮：
+     - **`[更新]`**：有更新且未保护时可点；弹出极简确认框（展示目标镜像、当前代理状态、明确告知「旧镜像将保留不会删除，独立容器旧实例将改名为 `<name>-prev` 留底，失败不会自动回滚」）。
+     - **`[查看日志]`**：任意容器随时可点，展开/弹出脱敏容器尾日志与退出码/健康检查输出。
+     - **`[切回旧版]`**：凡 `canRollback === true` 即显示（无论上次更新是异常还是正常），点击确认后原地切回旧镜像 / `<name>-prev` 容器。
+4. **行内执行进度**：
+   - 更新中展示简洁 4 步进度（`1. 拉取镜像 → 2. 保留旧版 → 3. 切换容器 → 4. 观察状态`）；批量更新按顺序逐个执行并在每行实时更新结果，单条异常不影响其余容器的清晰呈现，始终保留现场供人工看日志或切回旧版。

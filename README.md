@@ -62,7 +62,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`plans/codex-kickoff.md`](plans/codex-kickoff.md) | Codex M0 实施启动手册：推荐技术栈、编码顺序与验收标准 |
 | [`plans/codex-microkernel-kickoff.md`](plans/codex-microkernel-kickoff.md) | Codex 微内核与双端插件本地交付手册（Pi 风格，含双 Pack 验证） |
 | [`plans/codex-plugin-redesign-kickoff.md`](plans/codex-plugin-redesign-kickoff.md) | Codex 独立插件仓库拆分与 Docker 更新管理重设计实施手册 |
-| [`plans/codex-docker-manager-v2-kickoff.md`](plans/codex-docker-manager-v2-kickoff.md) | Codex「Docker 更新管理」插件 v2 架构重构与成对回滚实施手册 |
+| [`plans/codex-docker-manager-v2-kickoff.md`](plans/codex-docker-manager-v2-kickoff.md) | Codex「Docker 更新管理」插件极简版瘦身重构实施手册（Compose + 独立容器统一） |
 | [`docs/01-vision-and-requirements.md`](docs/01-vision-and-requirements.md) | 完整需求梳理、能力分层、非目标边界与优先级矩阵 |
 | [`docs/02-architecture.md`](docs/02-architecture.md) | 总体架构图、核心模块划分、技术栈决策（ADR）与数据流 |
 | [`docs/03-capability-contract.md`](docs/03-capability-contract.md) | 「万物皆可托管」核心协议：Manifest、3 种工具形态、Action Schema、风险分级与生命周期 |
@@ -74,7 +74,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`docs/09-web-ui-design.md`](docs/09-web-ui-design.md) | Web 控制台视觉与交互设计方案（Multica / Orca 风格，含可交互参考原型） |
 | [`docs/10-microkernel-and-plugin-system.md`](docs/10-microkernel-and-plugin-system.md) | Pi 风格微内核与「万物皆插件」架构规范（Plugin / Pack / Profile / UI Slots） |
 | [`docs/11-docker-plugin-and-repo-split.md`](docs/11-docker-plugin-and-repo-split.md) | 独立插件仓库架构、外部包安装器与 Docker 更新管理一屏重设计 |
-| [`docs/12-docker-manager-v2-architecture.md`](docs/12-docker-manager-v2-architecture.md) | 「Docker 更新管理」插件 v2 架构：单一 Host Agent、预拉取、Tag-Forward、配置卷快照与成对回滚 |
+| [`docs/12-docker-manager-v2-architecture.md`](docs/12-docker-manager-v2-architecture.md) | 「Docker 更新管理」插件极简版架构：单一 Host Agent、Compose + 独立容器统一、代理拉取、永不删旧镜像与手动切回旧版 |
 | [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event` / `plugin` / `pack` / `profile`）与示例清单 |
 
 ---
