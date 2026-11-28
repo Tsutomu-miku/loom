@@ -6,10 +6,10 @@ import { localizePack, useLocale } from "./locale";
 import { Tag } from "./panels";
 
 const examples = [
-  ["GitHub 仓库", "https://github.com/Tsutomu-miku/nas-hub-plugins"],
+  ["GitHub 仓库", "https://github.com/Tsutomu-miku/loom-plugins"],
   [
     "单个插件",
-    "https://github.com/Tsutomu-miku/nas-hub-plugins/tree/main/plugins/subscriptions",
+    "https://github.com/Tsutomu-miku/loom-plugins/tree/main/plugins/subscriptions",
   ],
   ["本地目录", "/home/node/workspaces/my-plugin"],
 ] as const;

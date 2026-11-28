@@ -1,11 +1,14 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import { Readable, Transform } from "node:stream";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { PackInstallError } from "./pack-installer.js";
 import { HubError } from "../hub.js";
 import type { Hub } from "../hub.js";
 import type { Identity } from "../store.js";
+import { defaultPluginBodyBytes, maxPluginBodyBytes } from "./types.js";
+import type { RouteResult } from "./types.js";
 
 const idPattern = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/);
 const enabled = z.object({ enabled: z.boolean() }).strict();
@@ -133,37 +136,118 @@ export function registerPluginHttp(
     authenticate(request, true);
     return hub.reload();
   });
-  app.all("/api/v1/p/:pluginId/*", async (request, reply) => {
-    const params = z
-      .object({ pluginId: idPattern, "*": z.string() })
-      .parse(request.params);
-    const path = params["*"];
-    if (path.startsWith("ui/")) {
-      allowAsset(request);
-      if (request.method !== "GET" && request.method !== "HEAD")
-        throw new HubError(405, "Assets are read-only");
-      if (/%(?:2e|2f|5c|25)|\\/i.test(request.url.split("?")[0] ?? ""))
-        throw new HubError(404, "Asset not found");
-      const asset = hub.kernel.asset(params.pluginId, path.slice(3));
-      if (!asset) throw new HubError(404, "Asset not found");
-      reply
-        .header("Cache-Control", "no-store")
-        .header("X-Content-Type-Options", "nosniff");
-      return reply.type(asset.type).send(createReadStream(asset.file));
-    }
-    return hub.pluginRoute(async () => {
-      const resolved = hub.kernel.route(params.pluginId, request.method, path);
-      const actor = authenticate(request, resolved?.route.auth !== "any");
-      if (!resolved) throw new HubError(404, "Plugin route not found");
-      const result = await resolved.route.handler({
-        actor,
-        params: resolved.params,
-        query: request.query,
-        body: request.body,
+  const routes = new WeakMap<
+    FastifyRequest,
+    NonNullable<ReturnType<Hub["kernel"]["route"]>>
+  >();
+  app.all(
+    "/api/v1/p/:pluginId/*",
+    {
+      bodyLimit: maxPluginBodyBytes,
+      onRequest: async (request) => {
+        const { pluginId, "*": path } = paramsSchema.parse(request.params);
+        if (/%(?:2e|2f|5c|25)|\\/i.test(request.url.split("?")[0] ?? ""))
+          throw new HubError(404, "Plugin route not found");
+        if (path.startsWith("ui/")) {
+          allowAsset(request);
+          if (request.method !== "GET" && request.method !== "HEAD")
+            throw new HubError(405, "Assets are read-only");
+          return;
+        }
+        const resolved = hub.kernel.route(pluginId, request.method, path);
+        authenticate(request, resolved?.route.auth !== "any");
+        if (!resolved) throw new HubError(404, "Plugin route not found");
+        const limit = resolved.route.maxBodyBytes ?? defaultPluginBodyBytes;
+        if (Number(request.headers["content-length"]) > limit)
+          throw new HubError(413, "Plugin request body is too large");
+        routes.set(request, resolved);
+      },
+      preParsing: async (request, _reply, payload) => {
+        const max =
+          routes.get(request)?.route.maxBodyBytes ?? defaultPluginBodyBytes;
+        const limited = Object.assign(
+          new Transform({
+            transform(chunk: Buffer, _encoding, callback) {
+              limited.receivedEncodedLength += chunk.length;
+              if (limited.receivedEncodedLength > max)
+                callback(new HubError(413, "Plugin request body is too large"));
+              else callback(null, chunk);
+            },
+          }),
+          { receivedEncodedLength: 0 },
+        );
+        payload.on("error", (error) => limited.destroy(error));
+        return payload.pipe(limited);
+      },
+    },
+    async (request, reply) => {
+      const params = paramsSchema.parse(request.params);
+      const path = params["*"];
+      if (path.startsWith("ui/")) {
+        const asset = hub.kernel.asset(params.pluginId, path.slice(3));
+        if (!asset) throw new HubError(404, "Asset not found");
+        reply
+          .header("Cache-Control", "no-store")
+          .header("X-Content-Type-Options", "nosniff");
+        return reply.type(asset.type).send(createReadStream(asset.file));
+      }
+      const { result, redact } = await hub.pluginRoute(async () => {
+        const resolved = hub.kernel.route(
+          params.pluginId,
+          request.method,
+          path,
+        );
+        const actor = authenticate(request, resolved?.route.auth !== "any");
+        if (!resolved || resolved.route !== routes.get(request)?.route)
+          throw new HubError(409, "Plugin route changed. Retry the request.");
+        const controller = new AbortController();
+        reply.raw.once("close", () => controller.abort());
+        const result = await resolved.route.handler({
+          actor,
+          params: resolved.params,
+          query: request.query,
+          body: request.body,
+          signal: controller.signal,
+          headers: request.headers,
+        });
+        return { result, redact: resolved.redact };
       });
-      return reply
-        .code(result.status ?? 200)
-        .send(resolved.redact.value(result.body));
-    });
-  });
+      if ("raw" in result) return sendRaw(reply, result);
+      return reply.code(result.status ?? 200).send(redact.value(result.body));
+    },
+  );
+}
+
+const paramsSchema = z.object({ pluginId: idPattern, "*": z.string() });
+const responseHeaders = new Set([
+  "content-type",
+  "content-disposition",
+  "content-security-policy",
+  "cache-control",
+  "x-content-type-options",
+  "location",
+]);
+
+function sendRaw(
+  reply: FastifyReply,
+  result: Extract<RouteResult, { raw: unknown }>,
+) {
+  const { raw } = result;
+  const response = raw instanceof Response ? raw : undefined;
+  const headers = new Headers(response?.headers);
+  for (const [name, value] of Object.entries(result.headers ?? {}))
+    headers.set(name, value);
+  for (const [name, value] of headers)
+    if (responseHeaders.has(name)) reply.header(name, value);
+  if (result.contentType) reply.type(result.contentType);
+  reply.header("X-Content-Type-Options", "nosniff");
+  const body =
+    raw instanceof Response
+      ? raw.body
+        ? Readable.fromWeb(
+            raw.body as unknown as Parameters<typeof Readable.fromWeb>[0],
+          )
+        : undefined
+      : raw;
+  return reply.code(result.status ?? response?.status ?? 200).send(body);
 }

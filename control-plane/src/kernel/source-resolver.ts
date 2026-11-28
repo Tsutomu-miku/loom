@@ -176,7 +176,7 @@ export class SourceGit {
     const env = { ...process.env };
     for (const name of Object.keys(env))
       if (
-        /^(?:GIT_|NASHUB_GITHUB_|SSH_ASKPASS)/.test(name) ||
+        /^(?:GIT_|(?:LOOM|NASHUB)_GITHUB_|SSH_ASKPASS)/.test(name) ||
         name === "HUB_SOURCE_TOKEN"
       )
         delete env[name];

@@ -18,6 +18,7 @@ import {
 import { pathToFileURL } from "node:url";
 import { stringify } from "yaml";
 import type { Config } from "../config.js";
+import type { JsonObject } from "../contracts.js";
 import {
   checkAction,
   parseKernelContract,
@@ -32,7 +33,8 @@ import { workbenchSlots } from "../plugins/core-workbench.js";
 import { contained, packageTranslations } from "./files.js";
 import { ContributionRegistry } from "./registry.js";
 import type { PluginEntry } from "./registry.js";
-import type { PackManifest, Profile } from "./types.js";
+import { pluginPathSegment } from "./types.js";
+import type { KernelEvent, PackManifest, Profile } from "./types.js";
 import {
   describeItem,
   PackInstallError,
@@ -57,7 +59,7 @@ interface PackEntry {
 const blank: Profile = {
   api_version: "hub-profile/v1",
   name: "local",
-  title: "Workbench",
+  title: "Loom",
 };
 const builtins = [
   {
@@ -542,7 +544,7 @@ export class Kernel {
     return {
       profile: {
         name: this.profile.name,
-        title: this.profile.title ?? "Workbench",
+        title: this.profile.title ?? "Loom",
       },
       revision: this.revision,
       error: this.profileError,
@@ -579,7 +581,7 @@ export class Kernel {
     const record = this.graph.plugins.get(id);
     if (!record) return;
     const parts = path.split("/");
-    if (parts.some((part) => !/^[a-zA-Z0-9_-]+$/.test(part))) return;
+    if (parts.some((part) => !pluginPathSegment.test(part))) return;
     for (const { route, segments } of record.routes) {
       if (route.method !== method || segments.length !== parts.length) continue;
       if (
@@ -596,6 +598,10 @@ export class Kernel {
       );
       return { route, params, redact: new Redactor(record.secrets) };
     }
+  }
+
+  emitSystemEvent(type: KernelEvent["type"], payload: JsonObject) {
+    return this.graph.events.emit({ type, payload, source: "core" });
   }
 
   close() {

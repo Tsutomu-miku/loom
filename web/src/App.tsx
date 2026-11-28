@@ -636,7 +636,7 @@ function Workbench({
             <span className="brand-mark">
               <Box size={13} strokeWidth={2} />
             </span>{" "}
-            {manifest?.profile.title ?? t("工作台")}
+            {manifest?.profile.title ?? "Loom"}
           </a>
           <span
             className="node-state"

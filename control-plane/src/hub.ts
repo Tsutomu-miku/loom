@@ -249,6 +249,7 @@ export class Hub {
     );
     if (status === "queued")
       this.enqueue(tool, revision, action, invocation, config, secrets, lock);
+    else this.publishRunEvent("core.approval.requested", invocation, status);
     return run;
   }
 
@@ -403,6 +404,20 @@ export class Hub {
     }
   }
 
+  private publishRunEvent(
+    type: string,
+    invocation: Invocation,
+    status: string,
+  ) {
+    void this.kernel
+      .emitSystemEvent(type, {
+        run_id: invocation.run_id,
+        action: invocation.tool_id + "." + invocation.action_id,
+        status,
+      })
+      .catch(() => console.warn("Unable to broadcast run event", type));
+  }
+
   private enqueue(
     tool: Tool,
     revision: string,
@@ -444,11 +459,14 @@ export class Hub {
               shutdown: this.shutdown.signal,
             });
         this.store.finish(invocation.run_id, status, result);
+        if (status !== "succeeded")
+          this.publishRunEvent("core.run.failed", invocation, status);
       } catch {
         this.store.finish(invocation.run_id, "failed", {
           ok: false,
           summary: "execution_failed",
         });
+        this.publishRunEvent("core.run.failed", invocation, "failed");
       }
     });
     queue?.add(job);

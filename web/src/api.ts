@@ -256,6 +256,22 @@ export function createApi(token: string, onExpired?: () => void) {
     return (await request(path, options)).json() as Promise<T>;
   }
 
+  async function pluginResponse(
+    id: string,
+    path: string,
+    options?: PluginRequest,
+    signal?: AbortSignal,
+  ) {
+    const base = `/api/v1/p/${pathId(id)}/`;
+    const url = new URL(
+      path.startsWith(base) ? path : base + path.replace(/^\//, ""),
+      location.origin,
+    );
+    if (url.origin !== location.origin || !url.pathname.startsWith(base))
+      throw new Error("插件请求超出自身路由");
+    return request(url.pathname + url.search, { ...options, signal });
+  }
+
   return {
     async session(signal?: AbortSignal): Promise<Session> {
       const response = await request("/api/v1/catalog", { signal });
@@ -312,23 +328,14 @@ export function createApi(token: string, onExpired?: () => void) {
       }),
     reloadPlugins: () =>
       json<{ reloaded: boolean }>("/api/v1/plugins/reload", { body: {} }),
+    pluginResponse,
     async pluginFetch(
       id: string,
       path: string,
       options?: PluginRequest,
       signal?: AbortSignal,
     ) {
-      const base = `/api/v1/p/${pathId(id)}/`;
-      const url = new URL(
-        path.startsWith(base) ? path : base + path.replace(/^\//, ""),
-        location.origin,
-      );
-      if (url.origin !== location.origin || !url.pathname.startsWith(base))
-        throw new Error("插件请求超出自身路由");
-      const response = await request(url.pathname + url.search, {
-        ...options,
-        signal,
-      });
+      const response = await pluginResponse(id, path, options, signal);
       return response.status === 204
         ? undefined
         : (response.json() as Promise<unknown>);

@@ -56,6 +56,11 @@ interface MountContext {
   readonly locale: Locale;
   readonly mode: Session["mode"];
   onLocaleChange(callback: (locale: Locale) => void): () => void;
+  apiResponse(
+    path: string,
+    options?: PluginRequest,
+    signal?: AbortSignal,
+  ): Promise<Response>;
   apiFetch(path: string, options?: PluginRequest): Promise<unknown>;
   invokeAction(
     fqn: string,
@@ -156,6 +161,13 @@ export function SlotMount({
             listeners.delete(listener);
           };
         },
+        apiResponse: (path, options, signal) =>
+          api.pluginResponse(
+            id,
+            path,
+            options,
+            signal ? AbortSignal.any([owner.signal, signal]) : owner.signal,
+          ),
         apiFetch: (path, options) =>
           api.pluginFetch(id, path, options, owner.signal),
         invokeAction: async (fqn, input, dryRun = false, confirmed = false) => {

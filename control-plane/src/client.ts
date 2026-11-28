@@ -22,7 +22,10 @@ export class Client {
   private readonly token: string;
 
   constructor() {
-    this.baseUrl = process.env.NASHUB_API_URL ?? "http://127.0.0.1:3080";
+    this.baseUrl =
+      process.env.LOOM_API_URL ??
+      process.env.NASHUB_API_URL ??
+      "http://127.0.0.1:3080";
     const parsed = new URL(this.baseUrl);
     if (
       !["http:", "https:"].includes(parsed.protocol) ||
@@ -30,12 +33,12 @@ export class Client {
       parsed.password
     ) {
       throw new Error(
-        "NASHUB_API_URL must be an HTTP(S) URL without embedded credentials",
+        "LOOM_API_URL must be an HTTP(S) URL without embedded credentials",
       );
     }
-    this.token = process.env.NASHUB_TOKEN ?? "";
+    this.token = process.env.LOOM_TOKEN ?? process.env.NASHUB_TOKEN ?? "";
     if (!/^[!-~]{24,512}$/.test(this.token))
-      throw new Error("Set NASHUB_TOKEN to a valid API token");
+      throw new Error("Set LOOM_TOKEN to a valid API token");
   }
 
   call(name: ToolName, args: JsonObject): Promise<unknown> {

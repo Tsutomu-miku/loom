@@ -1,7 +1,12 @@
 import { EventBus } from "./events.js";
 import { checkAction } from "../contracts.js";
 import type { JsonObject } from "../contracts.js";
-import { slotNames } from "./types.js";
+import {
+  defaultPluginBodyBytes,
+  maxPluginBodyBytes,
+  pluginPathSegment,
+  slotNames,
+} from "./types.js";
 import type {
   PluginContext,
   PluginManifest,
@@ -107,8 +112,16 @@ export class ContributionRegistry {
           !route.path.startsWith("/") ||
           parts[0] === "ui" ||
           !parts.length ||
-          parts.some((part) => !/^:?[a-zA-Z0-9_-]+$/.test(part)) ||
+          parts.some((part) =>
+            part.startsWith(":")
+              ? !/^:[a-zA-Z0-9_-]+$/.test(part)
+              : !pluginPathSegment.test(part),
+          ) ||
           !methods.includes(route.method) ||
+          (route.maxBodyBytes !== undefined &&
+            (!Number.isSafeInteger(route.maxBodyBytes) ||
+              route.maxBodyBytes < defaultPluginBodyBytes ||
+              route.maxBodyBytes > maxPluginBodyBytes)) ||
           typeof route.handler !== "function" ||
           (route.auth !== undefined &&
             route.auth !== "admin" &&
@@ -157,7 +170,7 @@ export class ContributionRegistry {
           record.cleanup.push(this.events.on(pattern, handler));
         },
         emit: (type, payload) =>
-          record.active
+          record.active && !type.startsWith("core.")
             ? this.events.emit({ type, payload, source: id })
             : Promise.resolve(),
       },

@@ -19,14 +19,18 @@ const agents = z.array(
 );
 const settings = z.record(z.string(), z.record(z.string(), z.unknown()));
 
+export function loomEnv(name: string) {
+  return process.env["LOOM_" + name] ?? process.env["NASHUB_" + name];
+}
+
 export function loadConfig() {
-  const adminToken = token.safeParse(process.env.NASHUB_ADMIN_TOKEN);
+  const adminToken = token.safeParse(loomEnv("ADMIN_TOKEN"));
   if (!adminToken.success)
     throw new Error(
-      "Set NASHUB_ADMIN_TOKEN to a random token of at least 24 characters",
+      "Set LOOM_ADMIN_TOKEN to a random token of at least 24 characters",
     );
-  const tokenFile = process.env.NASHUB_GITHUB_TOKEN_FILE;
-  let githubToken = process.env.NASHUB_GITHUB_TOKEN?.trim() || undefined;
+  const tokenFile = loomEnv("GITHUB_TOKEN_FILE");
+  let githubToken = loomEnv("GITHUB_TOKEN")?.trim() || undefined;
   if (tokenFile) {
     if ((statSync(tokenFile).mode & 0o077) !== 0)
       throw new Error("GitHub token file must be private");
@@ -34,9 +38,9 @@ export function loadConfig() {
   }
   if (githubToken && !token.safeParse(githubToken).success)
     throw new Error("Invalid GitHub token configuration");
-  const keyFile = process.env.NASHUB_GITHUB_SSH_KEY_FILE;
-  const repository = process.env.NASHUB_GITHUB_SSH_REPOSITORY;
-  const knownHosts = process.env.NASHUB_GITHUB_SSH_KNOWN_HOSTS;
+  const keyFile = loomEnv("GITHUB_SSH_KEY_FILE");
+  const repository = loomEnv("GITHUB_SSH_REPOSITORY");
+  const knownHosts = loomEnv("GITHUB_SSH_KNOWN_HOSTS");
   if (
     keyFile &&
     (!repository || !knownHosts || (statSync(keyFile).mode & 0o077) !== 0)
@@ -48,18 +52,15 @@ export function loadConfig() {
       : undefined;
   let configuredAgents;
   let toolConfig;
+  const toolConfigFile = loomEnv("TOOL_CONFIG_FILE");
   try {
-    configuredAgents = agents.parse(
-      JSON.parse(process.env.NASHUB_AGENTS ?? "[]"),
-    );
+    configuredAgents = agents.parse(JSON.parse(loomEnv("AGENTS") ?? "[]"));
     toolConfig = settings.parse(
-      process.env.NASHUB_TOOL_CONFIG_FILE
-        ? JSON.parse(readFileSync(process.env.NASHUB_TOOL_CONFIG_FILE, "utf8"))
-        : {},
+      toolConfigFile ? JSON.parse(readFileSync(toolConfigFile, "utf8")) : {},
     );
   } catch {
     throw new Error(
-      "Invalid NASHUB_AGENTS or NASHUB_TOOL_CONFIG_FILE configuration",
+      "Invalid NASHUB_AGENTS or LOOM_TOOL_CONFIG_FILE configuration",
     );
   }
   const identities: { token: string; identity: Identity }[] = [
@@ -80,40 +81,39 @@ export function loadConfig() {
   ) {
     throw new Error("Token values and actor names must be unique");
   }
-  const port = Number(process.env.NASHUB_PORT ?? 3080);
+  const port = Number(loomEnv("PORT") ?? 3080);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
-    throw new Error("Invalid NASHUB_PORT");
-  const tools = resolve(process.env.NASHUB_TOOLS_DIR ?? resolve(root, "tools"));
-  if (!existsSync(tools)) throw new Error("NASHUB_TOOLS_DIR does not exist");
-  const configuredWeb =
-    process.env.NASHUB_WEB_DIR ?? process.env.NAS_HUB_WEB_DIR;
+    throw new Error("Invalid LOOM_PORT");
+  const tools = resolve(loomEnv("TOOLS_DIR") ?? resolve(root, "tools"));
+  if (!existsSync(tools)) throw new Error("LOOM_TOOLS_DIR does not exist");
+  const configuredWeb = loomEnv("WEB_DIR") ?? process.env.NAS_HUB_WEB_DIR;
   const web = resolve(configuredWeb ?? resolve(root, "web/dist"));
   const hasWeb = existsSync(resolve(web, "index.html"));
   if (configuredWeb && !hasWeb)
     throw new Error("Web build index.html does not exist");
-  const data = resolve(process.env.NASHUB_DATA_DIR ?? resolve(root, "data"));
+  const data = resolve(loomEnv("DATA_DIR") ?? resolve(root, "data"));
   const profile = resolve(
-    process.env.NASHUB_PROFILE_FILE ?? resolve(data, "profile.yaml"),
+    loomEnv("PROFILE_FILE") ?? resolve(data, "profile.yaml"),
   );
   const defaultProfile =
-    !process.env.NASHUB_PROFILE_FILE && !process.env.NASHUB_TOOLS_DIR
+    !loomEnv("PROFILE_FILE") && !loomEnv("TOOLS_DIR")
       ? resolve(root, "profiles/default.profile.yaml")
       : undefined;
-  if (process.env.NASHUB_PROFILE_FILE && !existsSync(profile))
-    throw new Error("NASHUB_PROFILE_FILE does not exist");
+  if (loomEnv("PROFILE_FILE") && !existsSync(profile))
+    throw new Error("LOOM_PROFILE_FILE does not exist");
   return {
     identities,
     githubToken,
     githubDeployKey,
-    gitProxy: process.env.NASHUB_GIT_PROXY,
+    gitProxy: loomEnv("GIT_PROXY"),
     tools,
     toolConfig,
     port,
-    host: process.env.NASHUB_HOST ?? "127.0.0.1",
+    host: loomEnv("HOST") ?? "127.0.0.1",
     data,
     profile,
     defaultProfile,
-    mock: process.env.NASHUB_MOCK === "1",
+    mock: loomEnv("MOCK") === "1",
     web: hasWeb ? web : undefined,
   };
 }

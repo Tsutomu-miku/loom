@@ -2,7 +2,7 @@
 set -eu
 umask 077
 
-root=${1:?Specify the persistent NAS Hub runtime directory}
+root=${1:?Specify the persistent Loom runtime directory}
 test -x /usr/bin/flock
 test -r "$root/secrets/admin.token"
 test -r "$root/secrets/tool-config.json"
@@ -13,19 +13,19 @@ exec 9>"$root/workbench.lock"
 printf '%s\n' "$$" > "$root/workbench.pid"
 exec >>"$root/logs/workbench.log" 2>&1
 
-export NASHUB_ADMIN_TOKEN="$(cat "$root/secrets/admin.token")"
-export NASHUB_TOOL_CONFIG_FILE="$root/secrets/tool-config.json"
-export NASHUB_DATA_DIR="$root/data"
-export NASHUB_HOST="${NASHUB_HOST:-0.0.0.0}"
-export NASHUB_PORT="${NASHUB_PORT:-3090}"
+export LOOM_ADMIN_TOKEN="${LOOM_ADMIN_TOKEN:-${NASHUB_ADMIN_TOKEN:-$(cat "$root/secrets/admin.token")}}"
+export LOOM_TOOL_CONFIG_FILE="${LOOM_TOOL_CONFIG_FILE:-${NASHUB_TOOL_CONFIG_FILE:-$root/secrets/tool-config.json}}"
+export LOOM_DATA_DIR="${LOOM_DATA_DIR:-${NASHUB_DATA_DIR:-$root/data}}"
+export LOOM_HOST="${LOOM_HOST:-${NASHUB_HOST:-0.0.0.0}}"
+export LOOM_PORT="${LOOM_PORT:-${NASHUB_PORT:-3090}}"
 if [ -r "$root/secrets/github.token" ]; then
-  export NASHUB_GITHUB_TOKEN_FILE="$root/secrets/github.token"
+  export LOOM_GITHUB_TOKEN_FILE="${LOOM_GITHUB_TOKEN_FILE:-${NASHUB_GITHUB_TOKEN_FILE:-$root/secrets/github.token}}"
 fi
 if [ -r "$root/secrets/github-deploy.key" ] && [ -r "$root/secrets/github-known-hosts" ] &&
    [ -r "$root/secrets/github-repository" ]; then
-  export NASHUB_GITHUB_SSH_KEY_FILE="$root/secrets/github-deploy.key"
-  export NASHUB_GITHUB_SSH_KNOWN_HOSTS="$root/secrets/github-known-hosts"
-  export NASHUB_GITHUB_SSH_REPOSITORY="$(cat "$root/secrets/github-repository")"
+  export LOOM_GITHUB_SSH_KEY_FILE="${LOOM_GITHUB_SSH_KEY_FILE:-${NASHUB_GITHUB_SSH_KEY_FILE:-$root/secrets/github-deploy.key}}"
+  export LOOM_GITHUB_SSH_KNOWN_HOSTS="${LOOM_GITHUB_SSH_KNOWN_HOSTS:-${NASHUB_GITHUB_SSH_KNOWN_HOSTS:-$root/secrets/github-known-hosts}}"
+  export LOOM_GITHUB_SSH_REPOSITORY="${LOOM_GITHUB_SSH_REPOSITORY:-${NASHUB_GITHUB_SSH_REPOSITORY:-$(cat "$root/secrets/github-repository")}}"
 fi
 export NO_PROXY="${NO_PROXY:+$NO_PROXY,}nas-docker-agent,debian-runtime,127.0.0.1,localhost"
 export no_proxy="$NO_PROXY"

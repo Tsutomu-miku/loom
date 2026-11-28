@@ -1,3 +1,4 @@
+import type { Readable } from "node:stream";
 import type { Action, Invocation, JsonObject, Result } from "../contracts.js";
 import type { Identity } from "../store.js";
 import type { ScopedKvStore } from "./kv.js";
@@ -101,16 +102,48 @@ export interface RouteRequest {
   params: Record<string, string>;
   query: unknown;
   body: unknown;
+  signal: AbortSignal;
+  headers: Readonly<Record<string, string | string[] | undefined>>;
 }
-export interface RouteResult {
-  body: unknown;
-  status?: number;
-}
+export const defaultPluginBodyBytes = 512 * 1024;
+export const maxPluginBodyBytes = 12 * 1024 * 1024;
+export const pluginPathSegment = /^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)?$/;
+export type RouteResult =
+  | { body: unknown; status?: number }
+  | {
+      raw: Response | Readable | Buffer;
+      contentType?: string;
+      headers?: Record<string, string>;
+      status?: number;
+    };
 export interface PluginRouteDefinition {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
   auth?: "admin" | "any";
+  maxBodyBytes?: number;
   handler: (request: RouteRequest) => RouteResult | Promise<RouteResult>;
+}
+export interface NotifyMessage {
+  title: string;
+  body: string;
+  level?: "info" | "warn" | "error";
+  topic?: string;
+  channels?: string[];
+  dedupKey?: string;
+  url?: string;
+}
+export interface NotifyResult {
+  ok: boolean;
+  delivered: {
+    channelId: string;
+    type: string;
+    ok: boolean;
+    error?: string;
+    latencyMs: number;
+  }[];
+}
+export interface NotifyService {
+  send(message: NotifyMessage): Promise<NotifyResult>;
 }
 export interface KernelEvent {
   type: string;

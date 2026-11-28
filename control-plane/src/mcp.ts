@@ -8,7 +8,7 @@ import { tools } from "./protocol.js";
 import type { ToolName } from "./protocol.js";
 
 export async function serveMcp(client: Client) {
-  const server = new McpServer({ name: "nas-hub", version: "0.1.0" });
+  const server = new McpServer({ name: "loom", version: "0.1.0" });
   for (const name of Object.keys(tools) as ToolName[]) {
     const { schema, description } = tools[name];
     server.registerTool(

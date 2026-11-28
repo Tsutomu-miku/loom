@@ -1,5 +1,7 @@
 # `control-plane/` — 控制面核心
 
+控制面会优先使用 `LOOM_*`，同时兼容旧的 `NASHUB_*` 环境变量。
+
 本目录承载 `nas-hub` 的后端控制面、MCP Server 与 `nas-hub` CLI。
 
 ## 核心职责与模块边界
@@ -28,15 +30,15 @@
 
 | 环境变量 | 用途 |
 | --- | --- |
-| `NASHUB_ADMIN_TOKEN` | 管理员 Token。使用随机值，至少 24 个可打印非空格 ASCII 字符。 |
-| `NASHUB_AGENTS` | Agent 凭据 JSON 数组，每项含 `name` 和 `token`，可选 `tools`、`tags` 白名单及 `allow_write`。两个白名单同时配置时取交集。 |
-| `NASHUB_HOST` / `NASHUB_PORT` | HTTP 监听地址和端口，默认 `127.0.0.1:3080`。 |
-| `NASHUB_TOOLS_DIR` | 工具目录，默认仓库下的 `tools/`。 |
-| `NASHUB_DATA_DIR` | 数据目录，默认仓库下的 `data/`。 |
-| `NASHUB_PROFILE_FILE` | 可选的本地 Profile 路径。相对插件包路径以 Profile 所在目录为基准。 |
-| `NASHUB_TOOL_CONFIG_FILE` | 由管理员维护的私有 JSON 文件路径，按工具 ID 配置，执行前按 `config_schema` 校验。 |
-| `NASHUB_MOCK` | 设为 `1` 时传给工具，用于离线冒烟和 CI。 |
-| `NASHUB_API_URL` / `NASHUB_TOKEN` | CLI 与 MCP 连接的 HTTP 地址与调用者 Token。 |
+| `LOOM_ADMIN_TOKEN` | 管理员 Token。使用随机值，至少 24 个可打印非空格 ASCII 字符。 |
+| `LOOM_AGENTS` | Agent 凭据 JSON 数组，每项含 `name` 和 `token`，可选 `tools`、`tags` 白名单及 `allow_write`。两个白名单同时配置时取交集。 |
+| `LOOM_HOST` / `LOOM_PORT` | HTTP 监听地址和端口，默认 `127.0.0.1:3080`。 |
+| `LOOM_TOOLS_DIR` | 工具目录，默认仓库下的 `tools/`。 |
+| `LOOM_DATA_DIR` | 数据目录，默认仓库下的 `data/`。 |
+| `LOOM_PROFILE_FILE` | 可选的本地 Profile 路径。相对插件包路径以 Profile 所在目录为基准。 |
+| `LOOM_TOOL_CONFIG_FILE` | 由管理员维护的私有 JSON 文件路径，按工具 ID 配置，执行前按 `config_schema` 校验。 |
+| `LOOM_MOCK` | 设为 `1` 时传给工具，用于离线冒烟和 CI。 |
+| `LOOM_API_URL` / `LOOM_TOKEN` | CLI 与 MCP 连接的 HTTP 地址与调用者 Token。 |
 
 生产运行时由容器或服务管理器终止控制面及其所有子进程后再重启。
 服务从启动配置同步 Token 哈希，更新配置后重启即可轮换或撤销。新工具放在 `tools/<tool-id>/`，由管理员运行 `nas-hub reload` 加载。外部接入时通过私有网络和带 TLS 的反向代理传递 Bearer Token。

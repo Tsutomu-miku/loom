@@ -16,7 +16,7 @@ try {
   process.on("SIGTERM", stop);
   try {
     const address = await app.listen({ host: config.host, port: config.port });
-    console.log(`nas-hub listening at ${address}`);
+    console.log(`Loom listening at ${address}`);
   } catch {
     await app.close();
     throw new Error("HTTP server could not start");
