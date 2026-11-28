@@ -1,0 +1,242 @@
+export type Json = Record<string, unknown>;
+export const isRecord = (value: unknown): value is Json =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+export type Risk = "read" | "write" | "confirm";
+export type RunStatus =
+  | "queued"
+  | "running"
+  | "pending_approval"
+  | "succeeded"
+  | "failed"
+  | "timed_out"
+  | "rejected";
+export type Kind = "script" | "service" | "adapter";
+export interface ActionSummary {
+  id: string;
+  fqn: string;
+  name: string;
+  description: string;
+  risk: Risk;
+}
+export interface Tool {
+  id: string;
+  name: string;
+  version?: string;
+  kind?: Kind;
+  description?: string;
+  tags: string[];
+  status: "loaded" | "invalid" | "disabled";
+  errors: string[];
+  actions: ActionSummary[];
+  ui?: { mode: string; url?: string; label?: string };
+}
+export interface Schema extends Json {
+  type?: string | string[];
+  title?: string;
+  description?: string;
+  properties?: Record<string, Schema>;
+  required?: string[];
+  enum?: unknown[];
+  default?: unknown;
+  "x-secret"?: boolean;
+}
+export interface Contract extends ActionSummary {
+  tool_id: string;
+  version: string;
+  status: Tool["status"];
+  supports_dry_run?: boolean;
+  timeout_seconds?: number;
+  concurrency_policy?: "queue" | "reject";
+  concurrency_key?: string;
+  execution_type: "command" | "http";
+  input_schema?: Schema;
+  output_schema?: Schema;
+  examples?: { title: string; input: Json }[];
+}
+export interface LogEntry {
+  ts: string;
+  stream: "stdout" | "stderr";
+  message: string;
+}
+export interface Run {
+  run_id: string;
+  tool_id: string;
+  action: string;
+  actor: string;
+  dry_run: boolean;
+  risk: Risk;
+  status: RunStatus;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  approved_by: string | null;
+  decided_by: string | null;
+  reason?: string;
+  package_revision?: string;
+  input: Json;
+  result?: { ok: boolean; summary: string; data?: Json; warnings?: string[] };
+  logs?: LogEntry[];
+  log_total?: number;
+}
+export interface Session {
+  token: string;
+  mode: "mock" | "live";
+}
+export const isActive = (status: RunStatus) =>
+  status === "queued" || status === "running" || status === "pending_approval";
+
+type Query = Record<string, string | number | boolean | undefined>;
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+const pathId = encodeURIComponent;
+async function responseError(response: Response) {
+  const value: unknown = await response.json().catch(() => null);
+  const message =
+    isRecord(value) && typeof value.error === "string"
+      ? value.error
+      : `HTTP ${response.status}`;
+  const details =
+    isRecord(value) && Array.isArray(value.details)
+      ? value.details.filter((entry) => typeof entry === "string")
+      : [];
+  return new ApiError(response.status, [message, ...details].join(" · "));
+}
+
+export function createApi(token: string, onExpired?: () => void) {
+  async function request(
+    path: string,
+    options: {
+      query?: Query;
+      body?: Json;
+      signal?: AbortSignal;
+      cursor?: number;
+    } = {},
+  ) {
+    const url = new URL(path, window.location.origin);
+    for (const [key, value] of Object.entries(options.query ?? {})) {
+      if (value !== undefined && value !== "")
+        url.searchParams.set(key, String(value));
+    }
+    const headers = new Headers({ Authorization: `Bearer ${token}` });
+    if (options.body !== undefined)
+      headers.set("Content-Type", "application/json");
+    if (options.cursor !== undefined) {
+      headers.set("Accept", "text/event-stream");
+      if (options.cursor > 0)
+        headers.set("Last-Event-ID", String(options.cursor));
+    }
+    const response = await fetch(url, {
+      method: options.body === undefined ? "GET" : "POST",
+      headers,
+      signal: options.signal,
+      cache: "no-store",
+      redirect: "error",
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+    if (!response.ok) {
+      if (response.status === 401 && !options.signal?.aborted) onExpired?.();
+      throw await responseError(response);
+    }
+    return response;
+  }
+
+  async function json<T>(
+    path: string,
+    options?: Parameters<typeof request>[1],
+  ): Promise<T> {
+    return (await request(path, options)).json() as Promise<T>;
+  }
+
+  return {
+    async session(signal?: AbortSignal): Promise<Session> {
+      const response = await request("/api/v1/catalog", { signal });
+      if (response.headers.get("X-NasHub-Role") !== "human_admin") {
+        throw new ApiError(403, "请输入管理员 Token");
+      }
+      return {
+        token,
+        mode:
+          response.headers.get("X-NasHub-Mode") === "mock" ? "mock" : "live",
+      };
+    },
+    catalog: (query?: Query, signal?: AbortSignal) =>
+      json<Tool[]>("/api/v1/catalog", { query, signal }),
+    contract: (fqn: string, signal?: AbortSignal) =>
+      json<Contract>(`/api/v1/actions/${pathId(fqn)}`, { signal }),
+    invoke: (fqn: string, input: Json, dry_run: boolean, reason?: string) =>
+      json<Run>(`/api/v1/actions/${pathId(fqn)}/invoke`, {
+        body: { input, dry_run, ...(reason && { reason }) },
+      }),
+    runs: (query?: Query, signal?: AbortSignal) =>
+      json<Run[]>("/api/v1/runs", { query, signal }),
+    run: (id: string, logs: boolean, signal?: AbortSignal) =>
+      json<Run>(`/api/v1/runs/${pathId(id)}`, {
+        query: { logs, log_limit: 200 },
+        signal,
+      }),
+    decide: (id: string, decision: "approve" | "reject") =>
+      json<Run>(`/api/v1/approvals/${pathId(id)}/${decision}`, { body: {} }),
+    reload: () =>
+      json<{ reloaded: boolean }>("/api/v1/catalog/reload", { body: {} }),
+    async stream(
+      id: string,
+      cursor: number,
+      signal: AbortSignal,
+      onLog: (id: number, entry: LogEntry) => void,
+      onStatus: (status: RunStatus) => void,
+    ) {
+      const response = await request(`/api/v1/runs/${pathId(id)}/logs`, {
+        signal,
+        cursor,
+      });
+      if (
+        !response.body ||
+        !response.headers.get("Content-Type")?.includes("text/event-stream")
+      ) {
+        throw new Error("无法读取日志流");
+      }
+      const reader = response.body
+        .pipeThrough(new TextDecoderStream())
+        .getReader();
+      let pending = "";
+      try {
+        while (!signal.aborted) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          pending += value;
+          let end: RegExpExecArray | null;
+          while ((end = /\r?\n\r?\n/.exec(pending))) {
+            const block = pending.slice(0, end.index);
+            pending = pending.slice(end.index + end[0].length);
+            const event = /^event: ?(.+)$/m.exec(block)?.[1];
+            const data = /^data: ?(.+)$/m.exec(block)?.[1];
+            if (!data) continue;
+            if (event === "log") {
+              const sequence = Number(/^id: ?(\d+)$/m.exec(block)?.[1]);
+              if (sequence > cursor) {
+                onLog(sequence, JSON.parse(data) as LogEntry);
+                cursor = sequence;
+              }
+            } else if (event === "status") {
+              onStatus((JSON.parse(data) as { status: RunStatus }).status);
+              return;
+            }
+          }
+        }
+      } finally {
+        await reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+      }
+    },
+  };
+}
+export type Api = ReturnType<typeof createApi>;
+export const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : "请求失败";

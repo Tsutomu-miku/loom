@@ -1,5 +1,6 @@
 import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
+import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -65,13 +66,43 @@ export function createServer(config: Config) {
       return reply.code(status).send({ error: "Invalid HTTP request" });
     return reply.code(500).send({ error: "Unexpected control plane error" });
   });
+  if (config.web) {
+    void app.register(fastifyStatic, {
+      root: config.web,
+      wildcard: false,
+      index: false,
+      setHeaders(response) {
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        response.setHeader(
+          "Content-Security-Policy",
+          "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        );
+      },
+    });
+    app.setNotFoundHandler((request, reply) => {
+      const path = request.url.split("?", 1)[0] ?? "";
+      if (
+        (request.method === "GET" || request.method === "HEAD") &&
+        !/^\/(?:api|health|assets)(?:\/|$)/.test(path)
+      ) {
+        return reply.header("Cache-Control", "no-cache").sendFile("index.html");
+      }
+      return reply.code(404).send({ error: "Route not found" });
+    });
+  }
   app.get("/health", () => ({ ok: true }));
-  app.get("/api/v1/catalog", (request) =>
-    hub.catalog(
-      identity(request),
+  app.get("/api/v1/catalog", (request, reply) => {
+    const actor = identity(request);
+    reply
+      .header("Cache-Control", "no-store")
+      .header("X-NasHub-Role", actor.role)
+      .header("X-NasHub-Mode", config.mock ? "mock" : "live");
+    return hub.catalog(
+      actor,
       catalogSchema.extend({ enabled: queryBoolean }).parse(request.query),
-    ),
-  );
+    );
+  });
   app.get("/api/v1/actions/:fqn", (request) =>
     hub.describe(identity(request), describeSchema.parse(request.params).fqn),
   );

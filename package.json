@@ -6,8 +6,8 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "build": "pnpm --filter @nas-hub/control-plane build",
-    "typecheck": "tsc -p control-plane/tsconfig.json --noEmit",
+    "build": "pnpm --filter @nas-hub/control-plane build && pnpm --filter @nas-hub/web build",
+    "typecheck": "tsc -p control-plane/tsconfig.json --noEmit && pnpm --filter @nas-hub/web typecheck",
     "lint": "eslint . && prettier --check .",
     "test": "pnpm build && node --disable-warning=ExperimentalWarning --test control-plane/test/*.test.mjs",
     "start": "node --disable-warning=ExperimentalWarning control-plane/dist/index.js",

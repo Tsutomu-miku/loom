@@ -31,6 +31,7 @@ export interface Manifest {
   tags?: string[];
   enabled?: boolean;
   config_schema?: JsonObject;
+  ui?: { mode: "none" | "link" | "embed"; url?: string; label?: string };
   actions: Action[];
 }
 
