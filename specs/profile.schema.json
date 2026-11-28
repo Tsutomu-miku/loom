@@ -33,7 +33,27 @@
           "source": {
             "type": "string",
             "minLength": 1,
-            "description": "Relative or absolute local directory path (future: git URL / npm package)."
+            "description": "Local path or Git repository URL (https://, ssh://, file://)."
+          },
+          "source_type": {
+            "type": "string",
+            "enum": ["local", "git"],
+            "default": "local"
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Optional Git branch, tag, or commit ref."
+          },
+          "commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,40}$",
+            "description": "Resolved Git commit SHA recorded at install/update time."
+          },
+          "installed_at": {
+            "type": "string",
+            "format": "date-time"
           },
           "enabled": { "type": "boolean", "default": true },
           "plugin_overrides": {
