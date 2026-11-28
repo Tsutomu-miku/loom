@@ -1,0 +1,23 @@
+{
+  "name": "nas-hub",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "build": "pnpm --filter @nas-hub/control-plane build",
+    "typecheck": "tsc -p control-plane/tsconfig.json --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "test": "pnpm build && node --disable-warning=ExperimentalWarning --test control-plane/test/*.test.mjs",
+    "start": "node --disable-warning=ExperimentalWarning control-plane/dist/index.js",
+    "nas-hub": "node control-plane/dist/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "eslint": "9",
+    "prettier": "3",
+    "typescript": "5",
+    "typescript-eslint": "8"
+  }
+}
