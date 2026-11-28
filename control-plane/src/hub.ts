@@ -206,7 +206,12 @@ export class Hub {
     if (request.dry_run && !action.supports_dry_run)
       throw new HubError(422, "Action does not support dry_run");
     const input = structuredClone(request.input);
-    const config = this.settings(tool, manifest.id, manifest.config_schema);
+    const config = this.settings(
+      tool,
+      action,
+      manifest.id,
+      manifest.config_schema,
+    );
     const secrets = [
       ...this.secrets,
       ...(tool.secrets ?? []),
@@ -298,7 +303,7 @@ export class Hub {
       mock !== this.config.mock ||
       !isDeepStrictEqual(
         config,
-        this.settings(tool, manifest.id, manifest.config_schema),
+        this.settings(tool, action, manifest.id, manifest.config_schema),
       )
     ) {
       throw new HubError(
@@ -361,6 +366,7 @@ export class Hub {
 
   private settings(
     tool: Tool,
+    action: Action,
     id: string,
     schema: JsonObject | undefined,
   ): JsonObject {
@@ -368,7 +374,8 @@ export class Hub {
       tool.config ?? this.config.toolConfig[id] ?? {},
     );
     if (
-      Object.keys(config).some((key) => !/^[a-z_][a-z0-9_]*$/.test(key)) ||
+      (action.execution.type !== "host" &&
+        Object.keys(config).some((key) => !/^[a-z_][a-z0-9_]*$/.test(key))) ||
       validateValue(schema, config).length
     ) {
       throw new HubError(409, "Tool configuration is invalid");

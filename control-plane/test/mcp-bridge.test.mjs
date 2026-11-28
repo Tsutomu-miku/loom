@@ -19,6 +19,11 @@ const fixture = {
   description: "Test local plugin credentials",
   tags: ["fixture"],
   provides: ["memory"],
+  config_schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: { injectMemoryContext: { type: "boolean" } },
+  },
   host: { entry: "host.mjs" },
 };
 const host = [
@@ -51,7 +56,13 @@ test("local MCP agent observes scopes, approval, safe output and plugin disposal
     JSON.stringify({
       api_version: "hub-profile/v1",
       name: "bridge-fixture",
-      plugins: [{ id: fixture.id, source: plugin }],
+      plugins: [
+        {
+          id: fixture.id,
+          source: plugin,
+          config: { injectMemoryContext: true },
+        },
+      ],
     }),
   );
   const key = Symbol.for("loom.bridge.test");
