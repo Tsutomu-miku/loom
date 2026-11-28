@@ -41,7 +41,11 @@ export class Client {
       throw new Error("Set LOOM_TOKEN to a valid API token");
   }
 
-  call(name: ToolName, args: JsonObject): Promise<unknown> {
+  call(
+    name: ToolName,
+    args: JsonObject,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
     switch (name) {
       case "catalog_list":
         return this.request("/catalog", undefined, args);
@@ -60,6 +64,7 @@ export class Client {
           `/runs/${encodeURIComponent(String(run_id))}`,
           undefined,
           query,
+          signal,
         );
       }
       case "list_runs":
@@ -73,6 +78,7 @@ export class Client {
     path: string,
     body?: JsonObject,
     query?: JsonObject,
+    signal?: AbortSignal,
   ): Promise<unknown> {
     const url = new URL(`/api/v1${path}`, this.baseUrl);
     for (const [key, value] of Object.entries(query ?? {})) {
@@ -88,7 +94,9 @@ export class Client {
         method: body === undefined ? "GET" : "POST",
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: "error",
-        signal: AbortSignal.timeout(15000),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+          : AbortSignal.timeout(15000),
       });
     } catch {
       throw new Error("Could not reach the control plane");

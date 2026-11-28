@@ -9,6 +9,7 @@ import {
   slotNames,
 } from "./types.js";
 import type {
+  McpBridgeFactory,
   PluginContext,
   PluginManifest,
   HostHandler,
@@ -39,6 +40,7 @@ export interface Contributions {
   routes: { route: PluginRouteDefinition; segments: string[] }[];
   slots: UiSlot[];
   secrets: string[];
+  bridges: Set<() => void>;
   cleanup: (() => void | Promise<void>)[];
   activate: (() => void)[];
   active: boolean;
@@ -54,6 +56,8 @@ export class ContributionRegistry {
   >();
   private readonly slots = new Map<string, string>();
 
+  constructor(private readonly createBridge?: McpBridgeFactory) {}
+
   begin(entry: PluginEntry, info: Pick<PluginContext, "kv" | "dataDir">) {
     const id = entry.id;
     const record: Contributions = {
@@ -64,6 +68,7 @@ export class ContributionRegistry {
       routes: [],
       slots: [],
       secrets: [],
+      bridges: new Set(),
       cleanup: [],
       activate: [],
       active: true,
@@ -80,6 +85,16 @@ export class ContributionRegistry {
       packId: entry.pack_id,
       pluginDir: entry.directory,
       config: Object.freeze(structuredClone(entry.config)),
+      createMcpBridge: (options) => {
+        if (!record.active || !this.createBridge)
+          throw new Error("MCP bridge is unavailable");
+        const bridge = this.createBridge(id, options);
+        const dispose = () => {
+          if (record.bridges.delete(dispose)) bridge.dispose();
+        };
+        record.bridges.add(dispose);
+        return { ...bridge, dispose };
+      },
       provideService: (name, value) => {
         register();
         if (
@@ -224,6 +239,7 @@ export class ContributionRegistry {
     const record = this.plugins.get(id);
     if (!record) return;
     record.active = false;
+    for (const dispose of record.bridges) dispose();
     this.channels.remove(record);
     this.plugins.delete(id);
     for (const [name, service] of this.services)

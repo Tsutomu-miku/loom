@@ -64,7 +64,9 @@ export const tools = {
       "Read a fully qualified action's input, risk, and output contracts.",
   },
   invoke_action: {
-    schema: invokeSchema,
+    schema: invokeSchema.extend({
+      wait_ms: z.number().int().min(0).max(30000).optional(),
+    }),
     description:
       "Run an action with validated input. Final execution of confirm actions requires human approval.",
   },

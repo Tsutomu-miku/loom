@@ -101,11 +101,21 @@ export class Redactor {
       .sort((left, right) => right.length - left.length);
   }
 
+  add(secret: string) {
+    this.known.push(secret);
+  }
+
+  remove(secret: string) {
+    const index = this.known.indexOf(secret);
+    if (index >= 0) this.known.splice(index, 1);
+  }
+
   text(value: string): string {
     let redacted = value;
     for (const secret of this.known)
       redacted = redacted.replaceAll(secret, () => mask);
     return redacted
+      .replace(/\bloom_mcp_[a-f0-9]{64}\b/g, mask)
       .replace(
         /\b((?:set-cookie|cookie|authorization)\s*[:=]\s*)[^\r\n]*/gi,
         `$1${mask}`,

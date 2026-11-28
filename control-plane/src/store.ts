@@ -62,6 +62,7 @@ export class Store {
   private readonly db: DatabaseSync;
   private readonly lock: DatabaseSync;
   private readonly key: Buffer;
+  private readonly ephemeral = new Map<string, Identity>();
 
   constructor(
     directory: string,
@@ -153,10 +154,24 @@ export class Store {
     this.lock.close();
   }
 
-  authenticate(token: string): Identity | undefined {
+  registerEphemeralToken(token: string, identity: Omit<Identity, "role">) {
+    this.ephemeral.set(digest(token), {
+      ...structuredClone(identity),
+      role: "agent",
+    });
+  }
+
+  revokeEphemeralToken(token: string) {
+    this.ephemeral.delete(digest(token));
+  }
+
+  authenticate(token: string, allowEphemeral = true): Identity | undefined {
+    const hash = digest(token);
+    const temporary = allowEphemeral ? this.ephemeral.get(hash) : undefined;
+    if (temporary) return temporary;
     const encoded = this.db
       .prepare("SELECT identity_json FROM tokens WHERE hash = ?")
-      .get(digest(token))?.identity_json;
+      .get(hash)?.identity_json;
     return typeof encoded === "string"
       ? (JSON.parse(encoded) as Identity)
       : undefined;

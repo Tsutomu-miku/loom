@@ -1,4 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import type { McpBridgeOptions } from "./kernel/types.js";
 import { isDeepStrictEqual } from "node:util";
 import type { Config } from "./config.js";
 import {
@@ -42,7 +44,10 @@ export class Hub {
   private readonly secrets: string[];
   private readonly redact: Redactor;
 
-  constructor(private readonly config: Config) {
+  constructor(
+    private readonly config: Config,
+    private readonly loopbackUrl: () => string | undefined,
+  ) {
     this.secrets = [
       ...config.identities.map((entry) => entry.token),
       ...(config.githubToken ? [config.githubToken] : []),
@@ -55,7 +60,31 @@ export class Hub {
       this.store,
       (tools) => this.registry.replace(tools),
       this.redact,
+      (id, options) => this.createMcpBridge(id, options),
     );
+  }
+
+  private createMcpBridge(pluginId: string, options: McpBridgeOptions = {}) {
+    const url = this.loopbackUrl();
+    if (!url || this.shutdown.signal.aborted)
+      throw new Error("Local MCP listener is unavailable");
+    const token = "loom_mcp_" + randomBytes(32).toString("hex");
+    this.redact.add(token);
+    this.store.registerEphemeralToken(token, {
+      actor: "agent:plugin:" + pluginId,
+      allow_write: options.allowWrite ?? true,
+      tags: options.tags,
+      tools: options.tools,
+    });
+    return {
+      command: process.execPath,
+      args: [fileURLToPath(new URL("../dist/cli.js", import.meta.url)), "mcp"],
+      env: { LOOM_API_URL: url, LOOM_TOKEN: token },
+      dispose: () => {
+        this.store.revokeEphemeralToken(token);
+        this.redact.remove(token);
+      },
+    };
   }
 
   initialize() {

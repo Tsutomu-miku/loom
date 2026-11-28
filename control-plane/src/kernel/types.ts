@@ -206,6 +206,57 @@ export interface NotifyResult {
 export interface NotifyService {
   send(message: NotifyMessage): Promise<NotifyResult>;
 }
+export interface MemoryCoreDocs {
+  user: string;
+  memory: string;
+  updatedAt: string;
+}
+export interface MemorySearchItem {
+  id: string;
+  kind: "core" | "daily" | "fact";
+  title?: string;
+  content: string;
+  source?: string;
+  tags?: string[];
+  date?: string;
+  score?: number;
+  createdAt: string;
+}
+export interface MemoryWriteInput {
+  content: string;
+  kind?: "daily" | "fact";
+  target?: "daily" | "memory" | "user";
+  title?: string;
+  source?: string;
+  tags?: string[];
+  dedupKey?: string;
+}
+export interface MemoryService {
+  readCore(): Promise<MemoryCoreDocs>;
+  search(
+    query: string,
+    options?: { limit?: number; tags?: string[]; source?: string },
+  ): Promise<MemorySearchItem[]>;
+  remember(
+    input: MemoryWriteInput,
+  ): Promise<{ id: string; deduplicated?: boolean }>;
+  recentDaily(days?: number, limit?: number): Promise<MemorySearchItem[]>;
+}
+export interface McpBridgeOptions {
+  allowWrite?: boolean;
+  tags?: string[];
+  tools?: string[];
+}
+export interface McpBridgeConfig {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  dispose(): void;
+}
+export type McpBridgeFactory = (
+  pluginId: string,
+  options?: McpBridgeOptions,
+) => McpBridgeConfig;
 export interface KernelEvent {
   type: string;
   source: string;
@@ -227,6 +278,7 @@ export interface PluginContext {
   provideService<T>(name: string, impl: T): void;
   getService<T>(name: string): T | undefined;
   requireService<T>(name: string): T;
+  createMcpBridge(options?: McpBridgeOptions): McpBridgeConfig;
   readonly channels: Channels;
   registerChannel(registration: ChannelRegistration): () => void;
   registerAction(action: RuntimeActionDefinition): void;

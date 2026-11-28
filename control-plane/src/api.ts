@@ -26,17 +26,27 @@ const index = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const runParams = getSchema.pick({ run_id: true });
 
 export function createServer(config: Config) {
-  const hub = new Hub(config);
   const app = Fastify({
     logger: false,
     bodyLimit: 512 * 1024,
     forceCloseConnections: "idle",
   });
+  const hub = new Hub(config, () => {
+    const address = app.server.address();
+    if (!address || typeof address === "string") return undefined;
+    const ipv6 = address.family === "IPv6";
+    if (!["0.0.0.0", "127.0.0.1", "::", "::1"].includes(address.address))
+      return undefined;
+    return `http://${ipv6 ? "[::1]" : "127.0.0.1"}:${address.port}`;
+  });
   const identity = (request: FastifyRequest, admin = false) => {
     const token = /^Bearer ([!-~]{24,512})$/i.exec(
       request.headers.authorization ?? "",
     )?.[1];
-    const actor = token ? hub.store.authenticate(token) : undefined;
+    const local = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
+      request.raw.socket.remoteAddress ?? "",
+    );
+    const actor = token ? hub.store.authenticate(token, local) : undefined;
     if (!actor) throw new HubError(401, "A valid bearer token is required");
     if (admin && actor.role !== "human_admin")
       throw new HubError(403, "Human administrator required");

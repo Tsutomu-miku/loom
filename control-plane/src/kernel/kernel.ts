@@ -116,6 +116,7 @@ export class Kernel {
     private readonly store: Store,
     private readonly publish: (tools: Map<string, Tool>) => void,
     private readonly redact: Redactor,
+    private readonly createBridge: import("./types.js").McpBridgeFactory,
   ) {
     this.installer = new PackInstaller(config.data, config);
   }
@@ -616,7 +617,7 @@ export class Kernel {
   ) {
     unique(profile.packs ?? []);
     unique(profile.plugins ?? []);
-    const graph = new ContributionRegistry();
+    const graph = new ContributionRegistry(this.createBridge);
     const entries = new Map<string, PluginEntry>();
     const packs = new Map<string, PackEntry>();
     const tools = new Map<string, Tool>();
