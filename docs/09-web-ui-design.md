@@ -154,29 +154,34 @@
 ```
 
 ### 3.1 左侧导航栏（`224px`）
-1. **顶部工作区标识**：极简几何 Logo + `nas-hub` + 节点状态（`Local Demo` 或 `QNAP NAS` + 绿色在线圆点）。
+1. **顶部工作区标识**：极简几何 Logo + Profile 标题（来自 `/api/v1/ui/manifest`，不再写死 `nas-hub`）+ 运行环境状态。
 2. **全局搜索入口**：点击或按 `⌘K` / `Ctrl+K` 唤起命令面板。
-3. **主视图导航**（单行高度 `30px`，无厚重卡片）：
-   - **Capabilities（能力目录）**：展示全部托管工具（`script` / `service` / `adapter`），按标签/类型筛选并进入动作执行台。
-   - **Runs（运行历史）**：全量运行流水（人类 / Agent / 定时触发同屏呈现），支持状态筛选与日志回放。
-   - **Approvals（审批队列）**：高亮待审批的 `pending_approval` 请求数（有待办时显示克制的琥珀色计数徽标）。
-   - **Schedules / Notifications**：M1 阶段接入前以清晰的只读占位或灰显入口标明阶段状态，不堆砌假功能。
-4. **Hosted Tools 快捷列表**：像 Multica 的 Projects / Orca 的 Workspaces 一样，将已加载工具直接列在侧栏，右侧带状态点（`loaded` 绿点 / `invalid` 红点 / `disabled` 灰点），点击直达该工具工作台。
-5. **底部状态栏**：当前身份（`Human Admin`）、MCP 协议状态标识、深/浅主题切换按钮、Token 设置入口。
+3. **两层清晰导航结构（严禁重复入口与 `HOSTED TOOLS` 冗余区）**：
+   - **上层 · 已装插件区（按 Pack 分组）**：每个已启用插件只出现**一次**，显示本地化人类名称（不暴露裸英文 ID）：
+     - 拥有 L2 专属页面的插件（如「订阅账单」）点击直达其业务页面；其供 Agent/CLI 调用的底层 Actions 收纳在「能力目录」，不在侧栏重复列出。
+     - 纯 L1 动作类插件（如「Docker 镜像检查」）点击直达运行面板。
+   - **下层 · 工作台系统区**：`能力目录 / Capabilities`（全局检索与动作调试）、`运行记录 / Runs`、`审批队列 / Approvals`、`插件管理 / Plugins`。
+4. **底部状态栏**：当前身份、**中/英文切换按钮（`中 / EN`，持久化至 `localStorage` 并支持 `⌘K` 切换）**、深/浅主题切换按钮、Token 设置入口。
 
 ### 3.2 顶栏（`44px`）
-- 左侧：单行面包屑（例如 `Capabilities / docker-update-check / check_updates`），最后一段用 `--text-primary`，前置路径用 `--text-muted`。
-- 右侧：环境标识胶囊（例如 `Mock Mode` 或 `Control Plane :42381`）、`Reload Catalog` 图标按钮（调用 `POST /api/v1/catalog/reload`）、主操作按钮（如 `Run Action ⌘↵`）。
+- 左侧：单行面包屑，最后一段用 `--text-primary`，前置路径用 `--text-muted`。
+- 右侧：**仅放置全局级控件**——插件贡献的 `topbar.widget` 胶囊（如 `pack-nas` 注入的节点状态）、环境模式标识、`Reload` 刷新按钮、以及在存在检查器的页面显示检查器开关。
+- **严禁在全局顶栏放置表单提交按钮（如 `Run Action`）**：动作执行按钮必须归位到主画布的参数表单最右侧，并与当前动作/模式动态匹配自然文案：
+  - 普通执行：`执行 · <动作名>` / `Run · <Action>`（短回退：`立即运行` / `Run`）
+  - 开启预演（Dry Run）：`试跑预演` / `Dry Run`
+  - 高风险 `confirm` 非预演：`申请执行（需确认）` / `Request Approval`
 
-### 3.3 右侧检查器（`296px`，可折叠）
-借鉴 Multica Issue 右栏与 Orca Inspector：
-- 分为干净的 `1px` 分隔区块（每个区块顶部 `11px` 大写标题）：
-  1. **Run Metadata**：Run ID（等宽截断 + 一键复制）、触发者（区分 `Human`、`agent:codex`、`agent:dsh`）、执行模式（`dry_run` / `live`）、耗时与状态。
-  2. **Action Contract**：`fqn`、`risk`（`read` / `write` / `confirm` 语义微标签）、`timeout_seconds`、`concurrency_key`、`concurrency_policy`。
-  3. **CLI / MCP Parity**：实时根据当前表单参数生成对应的 CLI 调用命令（`nas-hub run ...`），支持一键复制，体现「Human + Agent 双一等公民」理念。
+### 3.3 右侧检查器（`296px`，按场景自动显隐）
+借鉴 Multica Issue 右栏与 Orca Inspector，但遵循 **Contextual Chrome（按需呈现）**：
+- **仅在「动作执行面板」与「运行记录」视图默认展开**；在「订阅账单」「插件管理」「能力目录」等非运行页面**默认隐藏**（不占用主画布宽度，绝不展示大片空白占位）。
+- 展开时分为干净的 `1px` 分隔区块（随当前语言切换中/英文标题）：
+  1. **运行元数据 / Run Metadata**：Run ID（一键复制）、触发者、执行模式、耗时与状态。
+  2. **动作契约 / Action Contract**：`fqn`、`risk`、`timeout_seconds`、`concurrency_key`、`concurrency_policy`。
+  3. **CLI / MCP 对等调用**：实时根据表单参数生成 CLI / MCP 调用片段，一键复制。
 
-### 3.4 底部终端式 SSE 日志抽屉（默认 `176px`，可折叠 / 展开至 `420px`）
+### 3.4 底部终端式 SSE 日志抽屉（按场景自动显隐，展开时 `176px`）
 借鉴 Orca 内嵌终端分栏：
+- **非运行页面默认收起**（仅在底部保留极细 `28px` 状态条或隐藏，避免占屏）；当用户在运行面板点击执行、或进入「运行记录」选中某条记录时自动展开。
 - 固定深色终端表面（`#070709`），顶栏 `32px`：
   - 左侧：实时状态灯（`● STREAMING` / `✓ SUCCEEDED` / `✕ FAILED` / `◷ PENDING APPROVAL`）+ 流过滤分段控件（`All` / `stdout` / `stderr`）+ `Secrets Redacted` 安全微标。
   - 右侧：日志行数计数、自动滚动开关、复制日志、折叠/展开按钮。

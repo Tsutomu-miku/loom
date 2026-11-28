@@ -138,7 +138,7 @@ Web Shell 启动并完成登录后，调用 `GET /api/v1/ui/manifest` 获取当�
 }
 ```
 
-### 4.3 L2 原生 ESM UI 插件协议（极简、零打包耦合）
+### 4.3 L2 原生 ESM UI 插件协议（极简、零打包耦合、同步多语言）
 
 为了做到像 Pi 一样轻量、让 AI 甚至不装任何前端构建工具就能直接写出一个美观的 L2 UI 插件，**L2 UI 插件约定采用标准浏览器原生 ESM + DOM/HTML 挂载接口**（不强制插件打包 React 副本，也支持插件自行构建后输出 ESM）：
 
@@ -149,15 +149,24 @@ export function mountPage(container, ctx) {
   // ctx.invokeAction('subscriptions.summary', {})
   // ctx.toast('已保存')
   // ctx.navigate('/runs')
+  // ctx.locale — 当前语言 ("zh-CN" | "en")；ctx.onLocaleChange(cb) — 响应顶栏/侧栏中英文切换
   // 样式直接复用宿主的 var(--bg-surface), var(--border-subtle), var(--text-primary) 等 Design Tokens
-  container.innerHTML = `<div class="plugin-surface">...</div>`;
+  const render = (locale) => {
+    container.innerHTML = `<div class="plugin-surface">...</div>`;
+  };
+  render(ctx.locale);
+  const offLocale = ctx.onLocaleChange(render);
   return () => {
-    // unmount cleanup
+    offLocale?.();
     container.innerHTML = "";
   };
 }
 ```
 
+- **交互与多语言约定**：
+  - Web Shell 内置轻量 `zh-CN` / `en` 双语字典（默认 `zh-CN`，持久化于 `localStorage`），左下角与 `⌘K` 均支持一键切换；
+  - 侧边栏按 Pack 分组展示人类名称，**每个已启用插件只出现一次**（移除 `HOSTED TOOLS` 重复区）；
+  - 非运行页面默认隐藏右侧空检查器、默认收起底部日志抽屉；表单执行按钮归位到表单最右侧，禁止悬浮在全局顶栏。
 - **安全与边界**：控制面托管 `/api/v1/p/:pluginId/ui/*` 时，严格校验解析后的路径必须位于该插件的 `ui.dir` 内部（防 `..` 路径穿越与软链逃逸），并校验扩展名与 `Content-Type`；未启用或加载失败的插件不得提供静态资源。
 
 ---

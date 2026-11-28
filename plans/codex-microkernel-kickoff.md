@@ -89,8 +89,15 @@ nas-hub/
     - 注册只读 Action `subscriptions.summary`（输入可选 `currency`，输出月度折合总额、年支出及即将到期列表，**验证非 NAS 插件也能被 Web Runner / CLI / MCP 统一发现调用**）；
     - 提供原生 ESM `ui/entry.js`，遵循 Multica/Orca `tokens.css` 样式呈现高密度订阅看板与新增表单。
 
-### Step 5：改造 `web/` 为去 NAS 化的 Slot 工作台外壳
+### Step 5：改造 `web/` 为去 NAS 化的 Slot 工作台外壳（含交互精修与中英文切换）
 - 清理 `web/` 中写死的 `QNAP` 标识与硬编码侧栏（将其改为由 `GET /api/v1/ui/manifest` 驱动的 Slot 渲染）。
+- **执行按钮归位与动态文案**：彻底从全局顶栏移除 `Run Action`，将执行按钮放回参数表单最右侧；文案随动作名与模式切换（中文：`执行 · <动作名>` / `试跑预演` / `申请执行（需确认）`；英文：`Run · <Action>` / `Dry Run` / `Request Approval`）。
+- **左侧导航去重**：移除 `HOSTED TOOLS` 冗余区；改为「已装插件（按 Pack 分组、显示可读名称、每个插件只出现一次）」+「工作台系统（能力目录 / 运行记录 / 审批队列 / 插件管理）」。有 L2 页面的插件（如「订阅账单」）直达业务页，其后台 Action 仅在「能力目录」呈现。
+- **按场景显隐检查器与日志抽屉（Contextual Chrome）**：在「订阅账单」「插件管理」「能力目录」等非运行页面默认隐藏右侧检查器并收起底部日志栏；仅在「动作执行面板」和「运行记录」展开。
+- **内置中英文切换（`zh-CN` / `en`）**：
+  - 轻量字典实现全站外壳（导航、顶栏、检查器、状态标签、空态、弹窗、`⌘K`）中英文一致切换，持久化于 `localStorage`（默认 `zh-CN`），左下角放置 `中 / EN` 快捷按钮且支持 `⌘K` 切换；
+  - 通过 `uiCtx.locale` 与 `uiCtx.onLocaleChange(cb)` 同步通知 L2 UI 插件（`nas-status`、`subscriptions` 均同步支持中英文切换）。
+- **细节修复**：日期输入框留足最小宽度（`>= 148px`）避免 `mm/dd/yyyy` 被图标遮挡；空能力目录增加一键跳转「插件管理」的引导按钮。
 - 新增 **Plugins 页面（`/plugins`）**：
   - 分区展示 **Packs（场景插件包）** 与 **Plugins（已加载插件）**，展示每个插件的状态灯（`active` / `disabled` / `error`）、贡献的 Services/Actions/UI Slots 与错误信息；
   - 提供一键启停开关，切换后刷新 `/api/v1/ui/manifest` 与目录，**页面上的导航、顶栏胶囊和工具列表即时生灭**！
