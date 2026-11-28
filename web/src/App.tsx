@@ -491,6 +491,7 @@ function Workbench({
       notify={notify}
       onInvoke={refreshRuns}
       sessionMode={session.mode}
+      theme={theme}
       payload={payload}
     />
   );
@@ -788,7 +789,14 @@ function Workbench({
         </header>
         <div className={`work-area ${inspector ? "has-inspector" : ""}`}>
           <div className="stage-col">
-            <main className="stage" id="content">
+            <main
+              className={
+                page === "extension" && extensionPage?.slot.layout === "full"
+                  ? "stage stage--full"
+                  : "stage"
+              }
+              id="content"
+            >
               {error && (
                 <div className="notice error" role="alert">
                   {t(error)}

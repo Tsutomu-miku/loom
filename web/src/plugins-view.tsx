@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Api, Pack, Plugin } from "./api";
 import { errorMessage } from "./api";
 import { Tag } from "./panels";
-import { Modal } from "./dialogs";
+import { DialogHeading, Modal } from "./dialogs";
 import { SourceDialog, sourceError } from "./source-dialog";
 
 export function PluginsView({
@@ -93,13 +93,13 @@ export function PluginsView({
     }
   }
   return (
-    <>
-      <div className="view-head plugin-view-head">
-        <h1>{t("插件管理")}</h1>
-        <div>
+    <div className="lm-page">
+      <div className="lm-page-head">
+        <h1 className="lm-title">{t("插件管理")}</h1>
+        <div className="lm-actions">
           <button
             type="button"
-            className="primary"
+            className="lm-btn lm-btn-primary"
             disabled={!!pending}
             onClick={() => {
               setError("");
@@ -109,7 +109,7 @@ export function PluginsView({
             {t("+ 添加插件")}
           </button>{" "}
           <button
-            className="button"
+            className="lm-btn lm-btn-sm"
             type="button"
             disabled={!!pending}
             onClick={() => void change()}
@@ -128,11 +128,11 @@ export function PluginsView({
       ) : (
         <>
           {!!data.packs.length && (
-            <section className="plugin-list" aria-label={t("插件包")}>
-              <h2>{t("插件包")}</h2>
+            <section className="lm-card plugin-list" aria-label={t("插件包")}>
+              <h2 className="lm-card-head">{t("插件包")}</h2>
               {data.packs.map((pack) => (
-                <article className="plugin-row" key={pack.id}>
-                  <div>
+                <article className="plugin-row lm-row" key={pack.id}>
+                  <div className="lm-row-main">
                     <h3>
                       {localizePack(locale, pack.name, pack)}{" "}
                       <Tag>{pack.id}</Tag>
@@ -148,7 +148,12 @@ export function PluginsView({
                       )}
                     </h3>
                     {pack.description && (
-                      <p>{localizePack(locale, pack.description, pack)}</p>
+                      <p
+                        className="plugin-description"
+                        title={localizePack(locale, pack.description, pack)}
+                      >
+                        {localizePack(locale, pack.description, pack)}
+                      </p>
                     )}
                     {!!pack.plugins.length && (
                       <p className="mono">{pack.plugins.join(" · ")}</p>
@@ -160,11 +165,11 @@ export function PluginsView({
                       </p>
                     )}
                   </div>
-                  <div className="pack-buttons">
+                  <div className="lm-actions plugin-actions">
                     <button
                       aria-pressed={pack.enabled}
                       aria-label={`${t(pack.enabled ? "停用" : "启用")} ${pack.id}`}
-                      className="button"
+                      className="lm-btn lm-btn-sm"
                       type="button"
                       disabled={!!pending}
                       onClick={() => void change("packs", pack)}
@@ -173,7 +178,7 @@ export function PluginsView({
                     </button>
                     {pack.source_type === "git" && (
                       <button
-                        className="button"
+                        className="lm-btn lm-btn-sm"
                         disabled={!!pending}
                         type="button"
                         onClick={() => void manage("update", "packs", pack.id)}
@@ -183,7 +188,7 @@ export function PluginsView({
                     )}
                     {pack.installed_at && (
                       <button
-                        className="button"
+                        className="lm-btn lm-btn-sm"
                         disabled={!!pending}
                         type="button"
                         onClick={() => {
@@ -199,11 +204,11 @@ export function PluginsView({
               ))}
             </section>
           )}
-          <section className="plugin-list" aria-label={t("插件")}>
-            <h2>{t("插件")}</h2>
+          <section className="lm-card plugin-list" aria-label={t("插件")}>
+            <h2 className="lm-card-head">{t("插件")}</h2>
             {data.plugins.map((plugin) => (
-              <article className="plugin-row" key={plugin.id}>
-                <div>
+              <article className="plugin-row lm-row" key={plugin.id}>
+                <div className="lm-row-main">
                   <h3>
                     {localizePack(
                       locale,
@@ -223,20 +228,29 @@ export function PluginsView({
                     {plugin.source_type === "local" && (
                       <Tag>{t("本地目录")}</Tag>
                     )}
+                    <span
+                      className={`lm-badge ${plugin.status === "active" ? "is-ok" : plugin.status === "error" ? "is-danger" : ""}`}
+                    >
+                      <i className="dot" aria-hidden="true" />
+                      {t(
+                        plugin.status === "active"
+                          ? "运行中"
+                          : plugin.status === "error"
+                            ? "加载失败"
+                            : "已停用",
+                      )}
+                    </span>
                   </h3>
-                  <p>
-                    {t(
-                      plugin.status === "active"
-                        ? "运行中"
-                        : plugin.status === "error"
-                          ? "加载失败"
-                          : "已停用",
-                    )}
-                    {plugin.pack_id &&
-                      ` · ${localizePack(locale, packsById.get(plugin.pack_id)?.name ?? plugin.pack_id, packsById.get(plugin.pack_id))}`}
-                  </p>
                   {plugin.description && (
-                    <p>
+                    <p
+                      className="plugin-description"
+                      title={localizePack(
+                        locale,
+                        plugin.description,
+                        packsById.get(plugin.pack_id ?? ""),
+                        plugin,
+                      )}
+                    >
                       {localizePack(
                         locale,
                         plugin.description,
@@ -245,29 +259,39 @@ export function PluginsView({
                       )}
                     </p>
                   )}
-                  {plugin.source && (
-                    <p className="mono" title={plugin.commit}>
-                      {plugin.source}
-                    </p>
-                  )}
-                  {!!plugin.actions.length && (
-                    <p className="mono">
-                      Actions · {plugin.actions.join(", ")}
-                    </p>
-                  )}
-                  {!!plugin.services.length && (
-                    <p className="mono">
-                      Services · {plugin.services.join(", ")}
-                    </p>
-                  )}
-                  {!!plugin.ui?.slots.length && (
-                    <p>
-                      {t("界面扩展")} ·{" "}
-                      {Array.from(
-                        new Set(plugin.ui.slots.map(({ slot }) => slot)),
-                      ).join(", ")}
-                    </p>
-                  )}
+                  <div className="plugin-meta">
+                    {plugin.source && (
+                      <span title={plugin.source}>{plugin.source}</span>
+                    )}
+                    {plugin.pack_id && (
+                      <span>
+                        {localizePack(
+                          locale,
+                          packsById.get(plugin.pack_id)?.name ?? plugin.pack_id,
+                          packsById.get(plugin.pack_id),
+                        )}
+                      </span>
+                    )}
+                    {!!plugin.actions.length && (
+                      <span title={plugin.actions.join(", ")}>
+                        Actions · {plugin.actions.length}
+                      </span>
+                    )}
+                    {!!plugin.services.length && (
+                      <span title={plugin.services.join(", ")}>
+                        Services · {plugin.services.length}
+                      </span>
+                    )}
+                    {!!plugin.ui?.slots.length && (
+                      <span
+                        title={Array.from(
+                          new Set(plugin.ui.slots.map(({ slot }) => slot)),
+                        ).join(", ")}
+                      >
+                        {t("界面扩展")} · {plugin.ui.slots.length}
+                      </span>
+                    )}
+                  </div>
                   {plugin.error && (
                     <p className="plugin-error">{plugin.error}</p>
                   )}
@@ -275,7 +299,7 @@ export function PluginsView({
                 {plugin.builtin ? (
                   <Tag>{t("内置")}</Tag>
                 ) : (
-                  <div className="pack-buttons">
+                  <div className="lm-actions plugin-actions">
                     <button
                       aria-pressed={plugin.enabled}
                       aria-label={`${t(plugin.enabled ? "停用" : "启用")} ${plugin.id}`}
@@ -285,7 +309,7 @@ export function PluginsView({
                           !data.packs.find(({ id }) => id === plugin.pack_id)
                             ?.enabled)
                       }
-                      className="button"
+                      className="lm-btn lm-btn-sm"
                       type="button"
                       onClick={() => void change("plugins", plugin)}
                     >
@@ -294,7 +318,7 @@ export function PluginsView({
                     {plugin.source_type === "git" && (
                       <button
                         type="button"
-                        className="button"
+                        className="lm-btn lm-btn-sm"
                         disabled={!!pending}
                         onClick={() =>
                           void manage("update", "plugins", plugin.id)
@@ -306,7 +330,7 @@ export function PluginsView({
                     {plugin.installed_at && (
                       <button
                         type="button"
-                        className="button"
+                        className="lm-btn lm-btn-sm"
                         disabled={!!pending}
                         onClick={() => {
                           setError("");
@@ -338,43 +362,52 @@ export function PluginsView({
       {removal && (
         <Modal
           label={t("卸载")}
-          className="confirm-dialog"
+          className="lm-dialog"
           onClose={() => {
             if (!pending) setRemoval(undefined);
           }}
         >
           <form
-            className="confirm-body"
             onSubmit={(event) => {
               event.preventDefault();
               void manage("remove", removal.kind, removal.item.id);
             }}
           >
-            <h2>{t(removal.kind === "packs" ? "卸载插件包" : "卸载插件")}</h2>
-            <p>
-              {removal.item.name} · {t("卸载后会保留源仓库和插件数据。")}
-            </p>
-            {error && (
-              <p className="notice error" role="alert">
-                {error}
+            <DialogHeading
+              title={t(removal.kind === "packs" ? "卸载插件包" : "卸载插件")}
+              close={() => setRemoval(undefined)}
+              disabled={!!pending}
+            />
+            <div className="lm-dialog-body">
+              <p>
+                {removal.item.name} · {t("卸载后会保留源仓库和插件数据。")}
               </p>
-            )}
-            <div className="confirm-actions">
+              {error && (
+                <p className="notice error" role="alert">
+                  {error}
+                </p>
+              )}
+            </div>
+            <div className="lm-dialog-foot">
               <button
                 type="button"
-                className="button"
+                className="lm-btn lm-btn-sm"
                 disabled={!!pending}
                 onClick={() => setRemoval(undefined)}
               >
                 {t("取消")}
               </button>
-              <button type="submit" className="primary" disabled={!!pending}>
+              <button
+                type="submit"
+                className="lm-btn lm-btn-primary"
+                disabled={!!pending}
+              >
                 {t("卸载")}
               </button>
             </div>
           </form>
         </Modal>
       )}
-    </>
+    </div>
   );
 }

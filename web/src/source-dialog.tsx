@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ApiError, errorMessage } from "./api";
 import type { Api, Pack, SourcePreview } from "./api";
-import { Modal } from "./dialogs";
+import { DialogHeading, Modal } from "./dialogs";
 import { localizePack, useLocale } from "./locale";
 import { Tag } from "./panels";
 
@@ -113,125 +113,138 @@ export function SourceDialog({
   return (
     <Modal
       label={t(label)}
-      className="confirm-dialog source-dialog"
+      className="lm-dialog lm-dialog--lg"
       onClose={() => {
         if (!pending) close();
       }}
     >
       <form
-        className="confirm-body"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        <h2>{t(label)}</h2>
-        {!preview ? (
-          <div className="pack-form">
-            <label>
-              {t("GitHub 源码链接或服务器路径")}
-              <input
-                required
-                autoFocus
-                value={input}
-                maxLength={2000}
-                onChange={(event) => setInput(event.target.value)}
-              />
-            </label>
-            <details>
-              <summary>{t("安装示例")}</summary>
-              <div className="source-examples">
-                {examples.map(([name, value]) => (
-                  <button
-                    disabled={pending}
-                    type="button"
-                    className="button"
-                    key={name}
-                    title={value}
-                    onClick={() => setInput(value)}
-                  >
-                    {t(name)}
-                  </button>
-                ))}
-              </div>
-            </details>
-          </div>
-        ) : (
-          <>
-            <p className="mono source-address">
-              {preview.source}
-              {preview.resolved_commit &&
-                " @ " + preview.resolved_commit.slice(0, 8)}
-            </p>
-            {!!candidates.length && (
-              <label className="source-migrate">
+        <DialogHeading title={t(label)} close={close} disabled={pending} />
+        <div className="lm-dialog-body">
+          {!preview ? (
+            <div className="pack-form">
+              <label>
+                {t("GitHub 源码链接或服务器路径")}
                 <input
-                  type="checkbox"
-                  checked={migrate}
-                  disabled={pending}
-                  onChange={(event) => toggleMigration(event.target.checked)}
+                  required
+                  autoFocus
+                  value={input}
+                  maxLength={2000}
+                  onChange={(event) => setInput(event.target.value)}
                 />
-                {t("迁移已有插件包中的插件，保留数据和设置")}
               </label>
-            )}
-            <div className="source-items">
-              {preview.items.map((item) => (
-                <label className="source-item" key={item.subpath}>
+              <details>
+                <summary>{t("安装示例")}</summary>
+                <div className="source-examples">
+                  {examples.map(([name, value]) => (
+                    <button
+                      disabled={pending}
+                      type="button"
+                      className="lm-btn"
+                      key={name}
+                      title={value}
+                      onClick={() => setInput(value)}
+                    >
+                      {t(name)}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            </div>
+          ) : (
+            <>
+              <p className="mono source-address">
+                {preview.source}
+                {preview.resolved_commit &&
+                  " @ " + preview.resolved_commit.slice(0, 8)}
+              </p>
+              {!!candidates.length && (
+                <label className="source-migrate lm-check">
                   <input
                     type="checkbox"
-                    checked={chosen.includes(item.subpath)}
-                    disabled={
-                      pending ||
-                      (item.already_installed &&
-                        !replacements.includes(item.pack_id ?? ""))
-                    }
-                    onChange={(event) =>
-                      setChosen(
-                        event.target.checked
-                          ? [...chosen, item.subpath]
-                          : chosen.filter((path) => path !== item.subpath),
-                      )
-                    }
+                    checked={migrate}
+                    disabled={pending}
+                    onChange={(event) => toggleMigration(event.target.checked)}
                   />
-                  <span>
-                    <strong>
-                      {localizePack(locale, item.name, undefined, item)}
-                    </strong>{" "}
-                    <Tag>v{item.version}</Tag>{" "}
-                    {item.already_installed && <Tag>{t("已安装")}</Tag>}
-                    <small className="mono muted">
-                      {item.subpath || item.id}
-                    </small>
-                    <small>
-                      {localizePack(locale, item.description, undefined, item)}
-                    </small>
-                    {!!item.actions.length && (
-                      <small>
-                        {item.actions
-                          .map((action) =>
-                            localizePack(locale, action.name, undefined, item),
-                          )
-                          .join(" · ")}
-                      </small>
-                    )}
-                    {!!item.plugins.length && (
-                      <small className="mono">{item.plugins.join(" · ")}</small>
-                    )}
-                  </span>
+                  {t("迁移已有插件包中的插件，保留数据和设置")}
                 </label>
-              ))}
-            </div>
-          </>
-        )}
-        {error && (
-          <p className="notice error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="confirm-actions">
+              )}
+              <div className="source-items">
+                {preview.items.map((item) => (
+                  <label className="source-item lm-check" key={item.subpath}>
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(item.subpath)}
+                      disabled={
+                        pending ||
+                        (item.already_installed &&
+                          !replacements.includes(item.pack_id ?? ""))
+                      }
+                      onChange={(event) =>
+                        setChosen(
+                          event.target.checked
+                            ? [...chosen, item.subpath]
+                            : chosen.filter((path) => path !== item.subpath),
+                        )
+                      }
+                    />
+                    <span>
+                      <strong>
+                        {localizePack(locale, item.name, undefined, item)}
+                      </strong>{" "}
+                      <Tag>v{item.version}</Tag>{" "}
+                      {item.already_installed && <Tag>{t("已安装")}</Tag>}
+                      <small className="mono muted">
+                        {item.subpath || item.id}
+                      </small>
+                      <small>
+                        {localizePack(
+                          locale,
+                          item.description,
+                          undefined,
+                          item,
+                        )}
+                      </small>
+                      {!!item.actions.length && (
+                        <small>
+                          {item.actions
+                            .map((action) =>
+                              localizePack(
+                                locale,
+                                action.name,
+                                undefined,
+                                item,
+                              ),
+                            )
+                            .join(" · ")}
+                        </small>
+                      )}
+                      {!!item.plugins.length && (
+                        <small className="mono">
+                          {item.plugins.join(" · ")}
+                        </small>
+                      )}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+          {error && (
+            <p className="notice error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="lm-dialog-foot">
           {preview && (
             <button
-              className="button"
+              className="lm-btn"
               type="button"
               disabled={pending}
               onClick={() => {
@@ -245,7 +258,7 @@ export function SourceDialog({
             </button>
           )}
           <button
-            className="button"
+            className="lm-btn"
             type="button"
             disabled={pending}
             onClick={close}
@@ -253,7 +266,7 @@ export function SourceDialog({
             {t("取消")}
           </button>
           <button
-            className="primary"
+            className="lm-btn lm-btn-primary"
             type="submit"
             disabled={
               pending || (preview ? !chosen.length || !complete : !input.trim())

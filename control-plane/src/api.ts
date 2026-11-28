@@ -77,7 +77,7 @@ export function createServer(config: Config) {
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader(
           "Content-Security-Policy",
-          "default-src 'self'; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+          "default-src 'self'; script-src 'self'; img-src 'self' data: blob: https:; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         );
       },
     });

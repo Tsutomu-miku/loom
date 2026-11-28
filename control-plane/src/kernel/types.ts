@@ -12,6 +12,7 @@ export const slotNames = [
   "command",
 ] as const;
 export interface UiSlot {
+  layout?: "standard" | "full";
   slot: (typeof slotNames)[number];
   id: string;
   label: string;

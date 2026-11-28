@@ -48,6 +48,21 @@ test("plugin, pack and profile contracts validate the canonical examples and rej
       moduleExample.replace('  entry: "entry.js"\n', ""),
     ),
   );
+  const full = moduleExample.replace(
+    '- slot: "page"',
+    '- slot: "page"\n      layout: full',
+  );
+  const plugin = parseKernelContract("plugin", full);
+  assert.equal(
+    plugin.ui.slots.find((item) => item.slot === "page").layout,
+    "full",
+  );
+  assert.throws(() =>
+    parseKernelContract(
+      "plugin",
+      full.replace("layout: full", "layout: invalid"),
+    ),
+  );
   assert.throws(() =>
     parseKernelContract(
       "plugin",

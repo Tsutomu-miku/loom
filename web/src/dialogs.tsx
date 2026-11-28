@@ -46,6 +46,32 @@ export function Modal({
   );
 }
 
+export function DialogHeading({
+  title,
+  close,
+  disabled,
+}: {
+  title: string;
+  close(): void;
+  disabled?: boolean;
+}) {
+  const { t } = useLocale();
+  return (
+    <header className="lm-dialog-head">
+      <h2>{title}</h2>
+      <button
+        type="button"
+        className="lm-btn lm-btn-ghost lm-btn-sm lm-dialog-close"
+        aria-label={t("关闭")}
+        onClick={close}
+        disabled={disabled}
+      >
+        ×
+      </button>
+    </header>
+  );
+}
+
 export function CommandPalette({
   commands,
   onClose,
@@ -148,19 +174,23 @@ export function ConfirmDialog({
 }) {
   const { t } = useLocale();
   return (
-    <Modal label={title} className="confirm-dialog" onClose={onClose}>
-      <div className="confirm-body">
-        <h2>{title}</h2>
+    <Modal label={title} className="lm-dialog" onClose={onClose}>
+      <DialogHeading title={title} close={onClose} />
+      <div className="lm-dialog-body">
         <p className="secondary">{details}</p>
         <JsonView data={input} />
-        <div className="confirm-actions">
-          <button type="button" autoFocus className="button" onClick={onClose}>
-            {t("取消")}
-          </button>
-          <button type="button" className="primary" onClick={onConfirm}>
-            {t("确认执行")}
-          </button>
-        </div>
+      </div>
+      <div className="lm-dialog-foot">
+        <button type="button" autoFocus className="lm-btn" onClick={onClose}>
+          {t("取消")}
+        </button>
+        <button
+          type="button"
+          className="lm-btn lm-btn-primary"
+          onClick={onConfirm}
+        >
+          {t("确认执行")}
+        </button>
       </div>
     </Modal>
   );

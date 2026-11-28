@@ -7,6 +7,7 @@ export type SlotName =
   | "result.renderer"
   | "command";
 export interface UiSlot {
+  layout?: "standard" | "full";
   slot: SlotName;
   id: string;
   label: string;

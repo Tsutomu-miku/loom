@@ -52,7 +52,11 @@ export function isLocalRoute(route: string | undefined): route is string {
   );
 }
 
+type Theme = "dark" | "light";
+
 interface MountContext {
+  readonly theme: Theme;
+  onThemeChange(callback: (theme: Theme) => void): () => void;
   readonly locale: Locale;
   readonly mode: Session["mode"];
   onLocaleChange(callback: (locale: Locale) => void): () => void;
@@ -89,6 +93,7 @@ export function SlotMount({
   payload,
   onInvoke,
   sessionMode,
+  theme,
 }: {
   contribution: Contribution;
   api: Api;
@@ -97,6 +102,7 @@ export function SlotMount({
   payload?: unknown;
   onInvoke(): void;
   sessionMode: Session["mode"];
+  theme: Theme;
 }) {
   const { plugin, slot } = contribution;
   const { locale, t } = useLocale();
@@ -105,6 +111,18 @@ export function SlotMount({
   const exportName = slot.export ?? "mount";
   const container = useRef<HTMLDivElement>(null);
   const [failure, setFailure] = useState("");
+  const currentTheme = useRef(theme);
+  const themeListeners = useRef(new Set<(theme: Theme) => void>());
+  useEffect(() => {
+    currentTheme.current = theme;
+    for (const listener of themeListeners.current) {
+      try {
+        listener(theme);
+      } catch (error) {
+        setFailure(errorMessage(error));
+      }
+    }
+  }, [theme]);
   const currentLocale = useRef(locale);
   const localeListeners = useRef(new Set<(locale: Locale) => void>());
   useEffect(() => {
@@ -132,8 +150,11 @@ export function SlotMount({
     const owner = new AbortController();
     const listeners = localeListeners.current;
     const subscriptions = new Set<(language: Locale) => void>();
+    const themes = themeListeners.current;
+    const themeSubscriptions = new Set<(theme: Theme) => void>();
     let dispose: (() => void) | undefined;
     const node = document.createElement("div");
+    node.className = "plugin-mount";
     host.replaceChildren(node);
     setFailure("");
     void (async () => {
@@ -150,6 +171,19 @@ export function SlotMount({
           return currentLocale.current;
         },
         mode: sessionMode,
+        get theme() {
+          return currentTheme.current;
+        },
+        onThemeChange(callback) {
+          if (!owner.signal.aborted) {
+            themes.add(callback);
+            themeSubscriptions.add(callback);
+          }
+          return () => {
+            themes.delete(callback);
+            themeSubscriptions.delete(callback);
+          };
+        },
         onLocaleChange(callback) {
           const listener = (language: Locale) => callback(language);
           if (!owner.signal.aborted) {
@@ -212,6 +246,8 @@ export function SlotMount({
       owner.abort();
       for (const listener of subscriptions) listeners.delete(listener);
       subscriptions.clear();
+      for (const listener of themeSubscriptions) themes.delete(listener);
+      themeSubscriptions.clear();
       try {
         dispose?.();
       } catch (error) {
@@ -254,8 +290,12 @@ export function SlotMount({
   }
   if (mode !== "module") return null;
   return (
-    <div className="plugin-slot">
-      <div ref={container} />
+    <div
+      className={
+        slot.layout === "full" ? "plugin-slot plugin-slot--full" : "plugin-slot"
+      }
+    >
+      <div className="plugin-slot-content" ref={container} />
       {failure && (
         <span className="muted" role="status">
           {t(slot.label)} · {t(failure)}

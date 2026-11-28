@@ -1,13 +1,11 @@
 @import "tailwindcss";
 @import "./styles/tokens.css";
+@import "./styles/primitives.css";
 
 :root {
-  --ui:
-    "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC",
-    "Noto Sans SC", system-ui, sans-serif;
-  --mono:
-    "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  font: 13px/1.45 var(--ui);
+  --ui: var(--font-sans);
+  --mono: var(--font-mono);
+  font: var(--text-body)/1.45 var(--ui);
   background: var(--bg-canvas);
   color: var(--text-primary);
 }
@@ -44,15 +42,17 @@ textarea {
 :focus-visible {
   outline: 2px solid var(--accent-focus);
 }
-input,
-select,
-textarea {
-  background: var(--bg-canvas);
+:where(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  select,
+  textarea
+):where(:not(.plugin-slot *)) {
+  background: var(--bg-input);
   color: var(--text-primary);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   padding: 5px 8px;
-  min-height: 30px;
+  min-height: var(--control-h);
   min-width: 0;
 }
 input::placeholder,
@@ -415,6 +415,26 @@ kbd {
   overflow: auto;
   padding: 20px 20px 24px;
 }
+.stage.stage--full {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.stage--full > .plugin-slot--full,
+.plugin-slot--full > .plugin-slot-content,
+.plugin-slot--full .plugin-mount {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.stage--full > .plugin-frame {
+  flex: 1;
+  min-height: 0;
+}
 .view-head {
   margin-bottom: 15px;
 }
@@ -423,7 +443,7 @@ kbd {
   align-items: center;
   flex-wrap: wrap;
   gap: 7px;
-  font-size: 15px;
+  font-size: var(--text-page-title);
   line-height: 1.35;
   font-weight: 650;
   letter-spacing: -0.015em;
@@ -1175,20 +1195,6 @@ dialog::backdrop {
 .palette-list p {
   padding: 6px;
 }
-.confirm-body {
-  padding: 13px;
-  display: grid;
-  gap: 10px;
-}
-.confirm-body h2 {
-  font-size: 15px;
-  font-weight: 650;
-}
-.confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
 .auth-screen {
   min-height: 100dvh;
   display: grid;
@@ -1349,42 +1355,45 @@ dialog::backdrop {
   }
 }
 
-.plugin-view-head,
-.plugin-row {
+.plugin-row:last-child {
+  padding-bottom: 0;
+}
+.plugin-row h3 {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-.plugin-list {
-  margin-block: 18px;
-}
-.plugin-list h2 {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.plugin-row {
-  padding: 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 7px;
-  background: var(--bg-elevated);
-  margin-block: 6px;
-}
-.plugin-row h3,
-.plugin-row p {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   margin: 0 0 3px;
-  overflow-wrap: anywhere;
 }
-.plugin-row p {
+.plugin-description {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plugin-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.plugin-meta span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plugin-meta span:not(:first-child) {
+  flex-shrink: 0;
 }
 .plugin-row .plugin-error {
   color: var(--status-danger-fg);
 }
-.plugin-row button {
-  flex: none;
+.plugin-actions {
+  justify-content: end;
 }
 .plugin-frame {
   width: 100%;
@@ -1392,12 +1401,6 @@ dialog::backdrop {
   border: 1px solid var(--border-subtle);
 }
 
-.pack-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 6px;
-}
 .pack-form {
   display: grid;
   gap: 10px;
@@ -1412,9 +1415,6 @@ dialog::backdrop {
   min-width: 0;
 }
 
-.source-dialog {
-  width: min(620px, calc(100vw - 32px));
-}
 .source-address,
 .source-item {
   overflow-wrap: anywhere;

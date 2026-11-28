@@ -48,6 +48,15 @@ test("serves the SPA and assets from one origin, preserving API and health route
       response.headers["content-security-policy"],
       /frame-ancestors 'none'/,
     );
+    const csp = response.headers["content-security-policy"];
+    assert.ok(
+      csp
+        .split(";")
+        .some((rule) => rule.trim() === "img-src 'self' data: blob: https:"),
+    );
+    assert.ok(
+      csp.split(";").some((rule) => rule.trim() === "script-src 'self'"),
+    );
     assert.match(response.body, /nas-hub console/);
   }
   assert.match((await app.inject("/assets/app.js")).body, /console.log/);

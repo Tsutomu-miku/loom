@@ -144,6 +144,8 @@ export class ContributionRegistry {
         register();
         if (
           !slotNames.includes(slot.slot) ||
+          (slot.layout !== undefined &&
+            !["standard", "full"].includes(slot.layout)) ||
           !/^[a-z][a-z0-9._-]{1,64}$/.test(slot.id) ||
           !slot.label?.trim() ||
           (slot.route && !/^\/(?!\/)[a-z0-9/_-]*$/.test(slot.route))

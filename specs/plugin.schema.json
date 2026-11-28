@@ -114,6 +114,7 @@
             "additionalProperties": false,
             "required": ["slot", "id", "label"],
             "properties": {
+              "layout": { "enum": ["standard", "full"] },
               "slot": {
                 "type": "string",
                 "enum": [

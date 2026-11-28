@@ -1,8 +1,32 @@
+:root {
+  --font-sans:
+    "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Noto Sans SC", system-ui, sans-serif;
+  --font-mono:
+    "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --text-page-title: 16px;
+  --text-section-title: 13.5px;
+  --text-card-title: 13px;
+  --text-body: 13px;
+  --text-sm: 12px;
+  --text-xs: 11px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --control-h: 30px;
+  --control-h-sm: 26px;
+  --qr-paper: white;
+  --qr-ink: black;
+}
+
 /* Default: Obsidian Dark (Multica / Orca) */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
   /* Surfaces */
+  --bg-input: #09090b;
+  --bg-scrim: rgba(0, 0, 0, 0.56);
   --bg-canvas: #09090b; /* 左侧导航栏 & 窗口外壳 */
   --bg-surface: #0e0e11; /* 主工作区底色 */
   --bg-elevated: #141418; /* 表单容器 / 浮层 / 命令面板 */
@@ -48,6 +72,8 @@
 /* Optional: Crisp Porcelain Light */
 [data-theme="light"] {
   color-scheme: light;
+  --bg-input: #ffffff;
+  --bg-scrim: rgba(9, 9, 11, 0.36);
   --bg-canvas: #f7f7f8;
   --bg-surface: #ffffff;
   --bg-elevated: #fafafa;
