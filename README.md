@@ -66,6 +66,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`plans/codex-docker-manager-v2-kickoff.md`](plans/codex-docker-manager-v2-kickoff.md) | Codex「Docker 更新管理」插件极简版瘦身重构实施手册（Compose + 独立容器统一） |
 | [`plans/codex-github-url-install-kickoff.md`](plans/codex-github-url-install-kickoff.md) | Codex 个人插件统一单仓与 DSH 风格 GitHub 源码直装实施手册 |
 | [`plans/codex-loom-board-notifier-kickoff.md`](plans/codex-loom-board-notifier-kickoff.md) | Codex Loom 品牌升级、`dsh-task-board` 双宿主复用与统一通知插件实施手册 |
+| [`plans/codex-ui-system-and-qr-fix-kickoff.md`](plans/codex-ui-system-and-qr-fix-kickoff.md) | Codex Loom UI 设计系统落地、全插件样式统一与微信二维码闭环修复手册 |
 | [`docs/01-vision-and-requirements.md`](docs/01-vision-and-requirements.md) | 完整需求梳理、能力分层、非目标边界与优先级矩阵 |
 | [`docs/02-architecture.md`](docs/02-architecture.md) | 总体架构图、核心模块划分、技术栈决策（ADR）与数据流 |
 | [`docs/03-capability-contract.md`](docs/03-capability-contract.md) | 「万物皆可托管」核心协议：Manifest、3 种工具形态、Action Schema、风险分级与生命周期 |
@@ -80,6 +81,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`docs/12-docker-manager-v2-architecture.md`](docs/12-docker-manager-v2-architecture.md) | 「Docker 更新管理」插件极简版架构：单一 Host Agent、Compose + 独立容器统一、代理拉取、永不删旧镜像与手动切回旧版 |
 | [`docs/13-single-repo-and-github-url-install.md`](docs/13-single-repo-and-github-url-install.md) | 个人插件统一单仓（`nas-hub-plugins`）与 DSH 风格粘贴 GitHub 源码链接直装规范 |
 | [`docs/14-loom-rebrand-task-board-and-notifier.md`](docs/14-loom-rebrand-task-board-and-notifier.md) | Loom 品牌升级、`dsh-task-board` 原仓双宿主适配与统一通知插件（OpenClaw 微信/QQ 协议）规范 |
+| [`docs/15-ui-design-system-and-plugin-styling.md`](docs/15-ui-design-system-and-plugin-styling.md) | Loom UI 设计系统与插件样式规范（官方 Token、`.lm-*` 原语、Shadow DOM 隔离与视觉验收门禁） |
 | [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event` / `plugin` / `pack` / `profile`）与示例清单 |
 
 ---
