@@ -1,3 +1,4 @@
+import { ChannelRegistry, inboundEvent } from "./channels.js";
 import { EventBus } from "./events.js";
 import { checkAction } from "../contracts.js";
 import type { JsonObject } from "../contracts.js";
@@ -31,6 +32,7 @@ export interface PluginEntry {
 }
 
 export interface Contributions {
+  id: string;
   services: Map<string, unknown>;
   actions: Map<string, HostHandler>;
   definitions: PluginManifest["actions"];
@@ -38,12 +40,14 @@ export interface Contributions {
   slots: UiSlot[];
   secrets: string[];
   cleanup: (() => void | Promise<void>)[];
+  activate: (() => void)[];
   active: boolean;
 }
 
 export class ContributionRegistry {
   readonly plugins = new Map<string, Contributions>();
   readonly events = new EventBus();
+  private readonly channels = new ChannelRegistry(this.events);
   private readonly services = new Map<
     string,
     { owner: string; value: unknown }
@@ -53,6 +57,7 @@ export class ContributionRegistry {
   begin(entry: PluginEntry, info: Pick<PluginContext, "kv" | "dataDir">) {
     const id = entry.id;
     const record: Contributions = {
+      id,
       services: new Map(),
       actions: new Map(),
       definitions: [],
@@ -60,6 +65,7 @@ export class ContributionRegistry {
       slots: [],
       secrets: [],
       cleanup: [],
+      activate: [],
       active: true,
     };
     this.plugins.set(id, record);
@@ -92,6 +98,8 @@ export class ContributionRegistry {
         if (!service) throw new Error(`Missing service: ${name}`);
         return service.value as T;
       },
+      channels: this.channels.forOwner(record),
+      registerChannel: (channel) => this.channels.register(record, channel),
       registerAction: ({ handler, ...definition }) => {
         register();
         if (
@@ -122,6 +130,12 @@ export class ContributionRegistry {
             (!Number.isSafeInteger(route.maxBodyBytes) ||
               route.maxBodyBytes < defaultPluginBodyBytes ||
               route.maxBodyBytes > maxPluginBodyBytes)) ||
+          (route.signedWebhook !== undefined &&
+            (typeof route.signedWebhook !== "function" ||
+              route.auth !== undefined ||
+              route.method !== "POST" ||
+              (route.maxBodyBytes ?? defaultPluginBodyBytes) !==
+                defaultPluginBodyBytes)) ||
           typeof route.handler !== "function" ||
           (route.auth !== undefined &&
             route.auth !== "admin" &&
@@ -172,9 +186,13 @@ export class ContributionRegistry {
           record.cleanup.push(this.events.on(pattern, handler));
         },
         emit: (type, payload) =>
-          record.active && !type.startsWith("core.")
+          record.active && !type.startsWith("core.") && type !== inboundEvent
             ? this.events.emit({ type, payload, source: id })
             : Promise.resolve(),
+      },
+      onActivate: (fn) => {
+        register();
+        record.activate.push(fn);
       },
       onDispose: (fn) => {
         register();
@@ -190,10 +208,23 @@ export class ContributionRegistry {
     };
   }
 
+  activate() {
+    for (const record of this.plugins.values()) {
+      for (const start of record.activate.splice(0)) {
+        try {
+          start();
+        } catch {
+          console.warn("Plugin activation hook failed:", record.id);
+        }
+      }
+    }
+  }
+
   async dispose(id: string) {
     const record = this.plugins.get(id);
     if (!record) return;
     record.active = false;
+    this.channels.remove(record);
     this.plugins.delete(id);
     for (const [name, service] of this.services)
       if (service.owner === id) this.services.delete(name);

@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { Readable, Transform } from "node:stream";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -140,6 +140,10 @@ export function registerPluginHttp(
     FastifyRequest,
     NonNullable<ReturnType<Hub["kernel"]["route"]>>
   >();
+  const signatures = new WeakMap<
+    FastifyRequest,
+    { chunks: Buffer[]; digest: Buffer }
+  >();
   app.all(
     "/api/v1/p/:pluginId/*",
     {
@@ -155,7 +159,18 @@ export function registerPluginHttp(
           return;
         }
         const resolved = hub.kernel.route(pluginId, request.method, path);
-        authenticate(request, resolved?.route.auth !== "any");
+        if (resolved?.route.signedWebhook) {
+          const signature = request.headers["x-signature"];
+          const hex =
+            typeof signature === "string" &&
+            /^sha1=([a-f0-9]{40})$/i.exec(signature)?.[1];
+          if (!hex || !resolved.route.signedWebhook(resolved.params))
+            throw new HubError(401, "Valid webhook signature required");
+          signatures.set(request, {
+            chunks: [],
+            digest: Buffer.from(hex, "hex"),
+          });
+        } else authenticate(request, resolved?.route.auth !== "any");
         if (!resolved) throw new HubError(404, "Plugin route not found");
         const limit = resolved.route.maxBodyBytes ?? defaultPluginBodyBytes;
         if (Number(request.headers["content-length"]) > limit)
@@ -165,13 +180,17 @@ export function registerPluginHttp(
       preParsing: async (request, _reply, payload) => {
         const max =
           routes.get(request)?.route.maxBodyBytes ?? defaultPluginBodyBytes;
+        const signed = signatures.get(request);
         const limited = Object.assign(
           new Transform({
             transform(chunk: Buffer, _encoding, callback) {
               limited.receivedEncodedLength += chunk.length;
               if (limited.receivedEncodedLength > max)
                 callback(new HubError(413, "Plugin request body is too large"));
-              else callback(null, chunk);
+              else {
+                signed?.chunks.push(chunk);
+                callback(null, chunk);
+              }
             },
           }),
           { receivedEncodedLength: 0 },
@@ -197,9 +216,24 @@ export function registerPluginHttp(
           request.method,
           path,
         );
-        const actor = authenticate(request, resolved?.route.auth !== "any");
         if (!resolved || resolved.route !== routes.get(request)?.route)
           throw new HubError(409, "Plugin route changed. Retry the request.");
+        let actor: Identity | undefined;
+        if (resolved.route.signedWebhook) {
+          const signed = signatures.get(request);
+          const secret = resolved.route.signedWebhook(resolved.params);
+          if (
+            !signed ||
+            !secret ||
+            !timingSafeEqual(
+              createHmac("sha1", secret)
+                .update(Buffer.concat(signed.chunks))
+                .digest(),
+              signed.digest,
+            )
+          )
+            throw new HubError(401, "Valid webhook signature required");
+        } else actor = authenticate(request, resolved.route.auth !== "any");
         const controller = new AbortController();
         reply.raw.once("close", () => controller.abort());
         const result = await resolved.route.handler({

@@ -933,6 +933,7 @@ export class Kernel {
     this.revision = randomUUID();
     this.publish(tools);
     await previous.close();
+    graph.activate();
   }
 
   private writeProfile(file: string, profile: Profile) {

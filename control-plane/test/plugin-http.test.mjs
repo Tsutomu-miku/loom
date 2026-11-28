@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,6 +46,10 @@ test("plugin responses preserve bytes and SSE, enforce route-specific limits, an
         new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("data: ready\\n\\n")); c.close(); } }),
         {headers: {"Content-Type": "text/event-stream", "Cache-Control": "no-store"}}
       ) }) });
+      ctx.registerRoute({ method: "POST", path: "/incoming/:id",
+        signedWebhook: ({id}) => id === "one" ? "signed_fixture_key" : undefined,
+        handler: ({actor,body}) => ({body:{hook:!actor,text:body.text}}),
+      });
       ctx.registerRoute({ method: "GET", path: "/received", handler: () => ({ body: ctx.kv.get("events") ?? [] }) });
       for (const type of ["core.run.failed", "core.approval.requested"]) {
         ctx.events.on(type, event => ctx.kv.set("events", [...(ctx.kv.get("events") ?? []), event]));
@@ -90,6 +95,37 @@ test("plugin responses preserve bytes and SSE, enforce route-specific limits, an
     (await send("/p/sample/events", { headers: { authorization: "" } }))
       .statusCode,
     401,
+  );
+  const inbound = '{ "text": "signed", "order": [3, 2, 1] }';
+  const signature =
+    "sha1=" +
+    createHmac("sha1", "signed_fixture_key").update(inbound).digest("hex");
+  const webhook = (payload, headers = {}, target = "one") =>
+    send("/p/sample/incoming/" + target, {
+      method: "POST",
+      payload,
+      headers: {
+        authorization: "",
+        "content-type": "application/json",
+        ...headers,
+      },
+    });
+  assert.equal((await webhook(inbound)).statusCode, 401);
+  assert.equal(
+    (await webhook(inbound, { "x-signature": signature }, "other")).statusCode,
+    401,
+  );
+  assert.equal(
+    (
+      await webhook(JSON.stringify(JSON.parse(inbound)), {
+        "x-signature": signature,
+      })
+    ).statusCode,
+    401,
+  );
+  assert.deepEqual(
+    (await webhook(inbound, { "x-signature": signature })).json(),
+    { hook: true, text: "signed" },
   );
   const stream = await send("/p/sample/events");
   assert.match(stream.headers["content-type"], /^text\/event-stream/);

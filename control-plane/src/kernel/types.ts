@@ -99,7 +99,7 @@ export interface RuntimeActionDefinition extends Omit<Action, "execution"> {
   handler: HostHandler;
 }
 export interface RouteRequest {
-  actor: Identity;
+  actor: Identity | undefined;
   params: Record<string, string>;
   query: unknown;
   body: unknown;
@@ -122,13 +122,73 @@ export interface PluginRouteDefinition {
   path: string;
   auth?: "admin" | "any";
   maxBodyBytes?: number;
+  signedWebhook?: (params: Record<string, string>) => string | undefined;
   handler: (request: RouteRequest) => RouteResult | Promise<RouteResult>;
+}
+export interface ChannelCapabilities {
+  send: boolean;
+  receive: boolean;
+  interactive?: boolean;
+}
+export interface ChannelDescriptor {
+  id: string;
+  pluginId: string;
+  platform: string;
+  name: string;
+  capabilities: ChannelCapabilities;
+  status: "ready" | "unconfigured" | "connecting" | "error";
+  statusDetail?: string;
+}
+export interface ChannelOutboundMessage {
+  title?: string;
+  text: string;
+  markdown?: string;
+  conversationId?: string;
+  replyTo?: string;
+  contextToken?: string;
+  url?: string;
+}
+export interface ChannelSendResult {
+  ok: boolean;
+  messageId?: string;
+  error?: string;
+  latencyMs: number;
+}
+export interface ChannelInboundMessage {
+  channelId: string;
+  platform: string;
+  senderId: string;
+  senderName?: string;
+  conversationId: string;
+  messageId?: string;
+  text: string;
+  contextToken?: string;
+  timestamp: string;
+}
+export interface ChannelRegistration {
+  id: string;
+  platform: string;
+  name: string;
+  capabilities: ChannelCapabilities;
+  getStatus(): Pick<ChannelDescriptor, "status" | "statusDetail">;
+  send(message: ChannelOutboundMessage): Promise<ChannelSendResult>;
+  /** Extra values to redact, scoped to this registration and its lifetime. */
+  secrets?: readonly string[];
+}
+export interface Channels {
+  list(): ChannelDescriptor[];
+  get(id: string): ChannelDescriptor | undefined;
+  send(id: string, message: ChannelOutboundMessage): Promise<ChannelSendResult>;
+  emitInbound(message: ChannelInboundMessage): Promise<void>;
 }
 export interface NotifyMessage {
   title: string;
   body: string;
   level?: "info" | "warn" | "error";
   topic?: string;
+  category?: string;
+  groupKey?: string;
+  source?: string;
   channels?: string[];
   dedupKey?: string;
   url?: string;
@@ -167,9 +227,13 @@ export interface PluginContext {
   provideService<T>(name: string, impl: T): void;
   getService<T>(name: string): T | undefined;
   requireService<T>(name: string): T;
+  readonly channels: Channels;
+  registerChannel(registration: ChannelRegistration): () => void;
   registerAction(action: RuntimeActionDefinition): void;
   registerRoute(route: PluginRouteDefinition): void;
   registerUiSlot(slot: UiSlot): void;
   registerSecret(value: string): void;
+  /** Start background work only once this contribution graph is live. */
+  onActivate(fn: () => void): void;
   onDispose(fn: () => void | Promise<void>): void;
 }
