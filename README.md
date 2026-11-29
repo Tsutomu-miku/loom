@@ -88,6 +88,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`docs/18-ai-engines-wechat-and-ui-polish.md`](docs/18-ai-engines-wechat-and-ui-polish.md) | AI 执行引擎抽象（`engines` / `ai-engines`）、微信双向收发闭环、全面去硬编码与 UI 美学升级规范 |
 | [`docs/19-nas-dashboard-and-summary-registry.md`](docs/19-nas-dashboard-and-summary-registry.md) | NAS 看板插件（`nas-dashboard`）与插件只读态势摘要注册表（`summaries`）规范 |
 | [`docs/21-external-connectors-plugin.md`](docs/21-external-connectors-plugin.md) | 外部工具统一连接器插件（`connectors`：qBittorrent / Jellyfin / Mihomo / MoviePilot + 通用声明式 HTTP）规范 |
+| [`docs/22-capability-transparency-and-connectors-v2.md`](docs/22-capability-transparency-and-connectors-v2.md) | 全平台能力透明化（宿主能力工作台 + `skills`）与连接器 v2 范式重构（受控全量只读透传 + 写白名单）规范 |
 | [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event` / `plugin` / `pack` / `profile`）与示例清单 |
 
 ---
