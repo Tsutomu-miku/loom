@@ -1,9 +1,10 @@
 import { useLocale } from "./locale";
-import { ArrowRight, KeyRound } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { createApi, errorMessage } from "./api";
 import type { Session } from "./api";
+import { LoomBrand } from "./brand";
 
 const key = "nas-hub:token";
 export function readToken() {
@@ -66,7 +67,7 @@ export function AuthGate({
     <main className="auth-screen">
       <form className="auth-card" onSubmit={(event) => void signIn(event)}>
         <div className="auth-logo">
-          <KeyRound size={20} />
+          <LoomBrand />
         </div>
         <h1>{t("登录工作台")}</h1>
         <p className="secondary">{t("输入管理员 Token 打开控制台。")}</p>

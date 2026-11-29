@@ -19,6 +19,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { AuthGate, storeToken } from "./auth";
+import { LoomBrand } from "./brand";
 import { createApi, errorMessage } from "./api";
 import type { Contract, Json, Run, Session, Tool, UiManifest } from "./api";
 import { PluginsView } from "./plugins-view";
@@ -660,10 +661,7 @@ function Workbench({
               go("/");
             }}
           >
-            <span className="brand-mark">
-              <Box size={13} strokeWidth={2} />
-            </span>{" "}
-            {manifest?.profile.title ?? "Loom"}
+            <LoomBrand title={manifest?.profile.title} />
           </a>
           <span
             className="node-state"
