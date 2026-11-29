@@ -1,4 +1,5 @@
 import { EngineRegistry } from "./engines.js";
+import { SummaryRegistry } from "./summaries.js";
 import { ChannelRegistry, inboundEvent } from "./channels.js";
 import { EventBus } from "./events.js";
 import { checkAction } from "../contracts.js";
@@ -51,6 +52,7 @@ export class ContributionRegistry {
   readonly plugins = new Map<string, Contributions>();
   readonly events = new EventBus();
   private readonly engines = new EngineRegistry();
+  private readonly summaries = new SummaryRegistry();
   private readonly channels = new ChannelRegistry(this.events);
   private readonly services = new Map<
     string,
@@ -119,6 +121,11 @@ export class ContributionRegistry {
       engines: this.engines.forOwner(record),
       registerEngine: (engine) => this.engines.register(record, engine),
       registerChannel: (channel) => this.channels.register(record, channel),
+      summaries: this.summaries.forOwner(record),
+      registerSummary: (summary) => {
+        register();
+        return this.summaries.register(record, summary);
+      },
       registerAction: ({ handler, ...definition }) => {
         register();
         if (
@@ -246,6 +253,7 @@ export class ContributionRegistry {
     for (const dispose of record.bridges) dispose();
     this.engines.remove(record);
     this.channels.remove(record);
+    this.summaries.remove(record);
     this.plugins.delete(id);
     for (const [name, service] of this.services)
       if (service.owner === id) this.services.delete(name);

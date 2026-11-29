@@ -368,6 +368,8 @@ export interface PluginContext {
   registerEngine(registration: EngineRegistration): () => void;
   readonly channels: Channels;
   registerChannel(registration: ChannelRegistration): () => void;
+  readonly summaries: Summaries;
+  registerSummary(registration: SummaryRegistration): () => void;
   registerAction(action: RuntimeActionDefinition): void;
   registerRoute(route: PluginRouteDefinition): void;
   registerUiSlot(slot: UiSlot): void;
@@ -375,4 +377,52 @@ export interface PluginContext {
   /** Start background work only once this contribution graph is live. */
   onActivate(fn: () => void): void;
   onDispose(fn: () => void | Promise<void>): void;
+}
+
+export type SummaryTone = "ok" | "warn" | "danger" | "info" | "neutral";
+
+export interface SummaryMetric {
+  label: string;
+  value: string;
+  tone?: SummaryTone;
+}
+
+export interface SummaryItem {
+  label: string;
+  detail?: string;
+  tone?: SummaryTone;
+  route?: string;
+}
+
+export interface SummaryCard {
+  id: string;
+  pluginId: string;
+  title: string;
+  subtitle?: string;
+  route?: string;
+  status: SummaryTone;
+  order?: number;
+  metrics: SummaryMetric[];
+  items?: SummaryItem[];
+  updatedAt: string;
+}
+
+export interface SummaryRegistration {
+  id: string;
+  order?: number;
+  collect(options: {
+    locale: "zh" | "en";
+    signal: AbortSignal;
+  }):
+    | Omit<SummaryCard, "id" | "pluginId" | "order">
+    | null
+    | Promise<Omit<SummaryCard, "id" | "pluginId" | "order"> | null>;
+}
+
+export interface Summaries {
+  collect(options?: {
+    locale?: "zh" | "en";
+    timeoutMs?: number;
+    signal?: AbortSignal;
+  }): Promise<SummaryCard[]>;
 }

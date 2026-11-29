@@ -471,6 +471,59 @@
 .lm-grid-auto {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
+.lm-grid-4 {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 1199px) {
+  .lm-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 599px) {
+  .lm-grid-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lm-progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-selected);
+}
+.lm-progress-bar {
+  display: block;
+  height: 100%;
+  background: var(--status-info-fg);
+}
+.lm-progress::-webkit-progress-bar {
+  background: var(--bg-selected);
+}
+.lm-progress::-webkit-progress-value {
+  background: currentColor;
+}
+.lm-progress::-moz-progress-bar {
+  background: currentColor;
+}
+.lm-progress.is-ok,
+.lm-progress-bar.is-ok {
+  color: var(--status-ok-fg);
+}
+.lm-progress.is-warn,
+.lm-progress-bar.is-warn {
+  color: var(--status-warn-fg);
+}
+.lm-progress.is-danger,
+.lm-progress-bar.is-danger {
+  color: var(--status-danger-fg);
+}
+.lm-progress-bar[class*="is-"] {
+  background: currentColor;
+}
 @media (max-width: 859px) {
   .lm-grid-2 {
     grid-template-columns: minmax(0, 1fr);
