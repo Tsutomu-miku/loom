@@ -1447,3 +1447,39 @@ dialog::backdrop {
   display: block;
   margin-top: 4px;
 }
+.capability-skills {
+  margin-block: 0 12px;
+  min-width: 0;
+}
+.capability-skills summary {
+  cursor: pointer;
+}
+.capability-skills details,
+.capability-skills .lm-actions {
+  margin-top: 10px;
+}
+.capability-markdown {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: var(--text-sm)/1.55 var(--font-mono);
+}
+.capability-result-fields {
+  display: grid;
+  gap: 9px;
+}
+.capability-result-fields > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(0, 4fr);
+  gap: 12px;
+}
+.capability-result-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.clipboard-buffer {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

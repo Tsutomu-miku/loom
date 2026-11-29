@@ -25,6 +25,7 @@ const fixture = {
     properties: { injectMemoryContext: { type: "boolean" } },
   },
   host: { entry: "host.mjs" },
+  skills: ["guide.md"],
 };
 const host = [
   "export function apply(ctx) {",
@@ -50,6 +51,8 @@ test("local MCP agent observes scopes, approval, safe output and plugin disposal
   await mkdir(plugin);
   await writeFile(join(plugin, "plugin.yaml"), JSON.stringify(fixture));
   await writeFile(join(plugin, "host.mjs"), host);
+  const guide = "# Fixture guide\n\nUse the read action to inspect its result.";
+  await writeFile(join(plugin, "guide.md"), guide);
   const profile = join(directory, "profile.yaml");
   await writeFile(
     profile,
@@ -130,10 +133,16 @@ test("local MCP agent observes scopes, approval, safe output and plugin disposal
     ).status,
     422,
   );
+  const tools = await (await request("/catalog")).json();
   assert.deepEqual(
-    (await (await request("/catalog")).json()).map((item) => item.id),
+    tools.map((item) => item.id),
     [fixture.id],
   );
+  assert.deepEqual(tools[0].skills, ["guide.md"]);
+  const describe = await request("/actions/bridge-proof.read");
+  assert.deepEqual((await describe.json()).skills, [
+    { path: "guide.md", text: guide },
+  ]);
 
   const client = new Client({ name: "test", version: "1.0.0" });
   const transport = new StdioClientTransport({

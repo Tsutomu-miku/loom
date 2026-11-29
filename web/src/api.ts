@@ -124,6 +124,7 @@ export interface Tool {
   status: "loaded" | "invalid" | "disabled";
   errors: string[];
   actions: ActionSummary[];
+  skills?: string[];
   ui?: { mode: string; url?: string; label?: string };
 }
 export interface Schema extends Json {
@@ -149,6 +150,7 @@ export interface Contract extends ActionSummary {
   input_schema?: Schema;
   output_schema?: Schema;
   examples?: { title: string; input: Json }[];
+  skills?: { path: string; text: string }[];
 }
 export interface LogEntry {
   ts: string;

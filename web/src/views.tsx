@@ -51,11 +51,17 @@ export function Catalog({
   all,
   onOpen,
   onManage,
+  hasPluginPage,
+  onOpenPlugin,
+  onSkills,
   localize,
 }: {
   all: Tool[];
   onOpen: (tool: Tool, action?: string) => void;
   onManage: () => void;
+  hasPluginPage: (id: string) => boolean;
+  onOpenPlugin: (id: string) => void;
+  onSkills: (id: string) => void;
   localize: (text: string, toolId: string) => string;
 }) {
   const { t, locale } = useLocale();
@@ -163,6 +169,26 @@ export function Catalog({
                       <Tag key={item}>{item}</Tag>
                     ))}
                   </span>
+                  {hasPluginPage(tool.id) && (
+                    <button
+                      type="button"
+                      className="lm-btn lm-btn-sm"
+                      onClick={() => onOpenPlugin(tool.id)}
+                    >
+                      {t("打开插件页面")} ↗
+                    </button>
+                  )}
+                  {tool.status === "loaded" &&
+                    !!tool.actions.length &&
+                    !!tool.skills?.length && (
+                      <button
+                        type="button"
+                        className="lm-btn lm-btn-sm"
+                        onClick={() => onSkills(tool.id)}
+                      >
+                        {t("能力说明书")} · {tool.skills.length}
+                      </button>
+                    )}
                   {url && (
                     <a
                       href={url}

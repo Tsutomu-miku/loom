@@ -29,7 +29,15 @@ import { toolPath, workspaceNavigation } from "./workspace-navigation";
 import { useRun } from "./data";
 import { asDraft, asInput, publicInput, SchemaForm } from "./forms";
 import type { Draft } from "./forms";
-import { Badge, Inspector, LogDrawer, ResultView, Tag } from "./panels";
+import {
+  Badge,
+  Inspector,
+  LogDrawer,
+  ResultJson,
+  ResultView,
+  Skills,
+  Tag,
+} from "./panels";
 import { Approvals, Catalog, Runs } from "./views";
 import { CommandPalette, ConfirmDialog } from "./dialogs";
 import type { Command } from "./dialogs";
@@ -482,6 +490,18 @@ function Workbench({
         ? t("申请执行（需确认）")
         : [t("执行"), actionLabel].filter(Boolean).join(" · ");
   const extensionPage = pages.find(({ slot }) => slot.route === route.path);
+  const extensionTool =
+    extensionPage &&
+    tools?.find(
+      (item) =>
+        item.id === extensionPage.plugin.id &&
+        item.status === "loaded" &&
+        item.actions.length > 0,
+    );
+  const pluginRoute = (id: string) =>
+    pages.find(
+      ({ plugin, slot }) => plugin.id === id && isLocalRoute(slot.route),
+    )?.slot.route;
   const slotMount = (entry: Contribution, payload?: unknown) => (
     <SlotMount
       key={`${entry.plugin.id}/${entry.slot.id}`}
@@ -602,7 +622,13 @@ function Workbench({
     const schema = (page === "runner" ? composing : activeContract)
       ?.output_schema;
     return replacement ? (
-      slotMount(replacement, run)
+      <>
+        {slotMount(replacement, run)}
+        <details className="lm-card capability-skills">
+          <summary>{t("完整结果 JSON")}</summary>
+          <ResultJson result={run.result} />
+        </details>
+      </>
     ) : (
       <ResultView
         run={run}
@@ -756,6 +782,15 @@ function Workbench({
             )}
           </div>
           <div className="top-actions">
+            {extensionTool && (
+              <button
+                className="lm-btn lm-btn-sm"
+                type="button"
+                onClick={() => go(toolPath(extensionTool.id))}
+              >
+                {t("能力")} · {extensionTool.actions.length}
+              </button>
+            )}
             {findSlots(manifest, "topbar.widget").map((entry) =>
               slotMount(entry),
             )}
@@ -846,6 +881,12 @@ function Workbench({
                   all={tools}
                   onOpen={openTool}
                   onManage={() => go("/plugins")}
+                  onOpenPlugin={(id) => {
+                    const path = pluginRoute(id);
+                    if (path) go(path);
+                  }}
+                  hasPluginPage={(id) => Boolean(pluginRoute(id))}
+                  onSkills={(id) => go(toolPath(id))}
                   localize={packTerms}
                 />
               ) : page === "runs" ? (
@@ -902,15 +943,30 @@ function Workbench({
                       ))}
                     </div>
                   )}
-                  <div className="view-head">
-                    <h1>
-                      {actionLabel} <Badge value={action.risk} />
-                      {tool.version && <Tag>v{tool.version}</Tag>}
-                    </h1>
-                    <p>{packTerms(action.description, tool.id)}</p>
+                  <div className="view-head lm-page-head">
+                    <div>
+                      <h1>
+                        {actionLabel} <Badge value={action.risk} />
+                        {tool.version && <Tag>v{tool.version}</Tag>}
+                      </h1>
+                      <p>{packTerms(action.description, tool.id)}</p>
+                    </div>
+                    {pluginRoute(tool.id) && (
+                      <button
+                        type="button"
+                        className="lm-btn lm-btn-sm"
+                        onClick={() => go(pluginRoute(tool.id)!)}
+                      >
+                        {t("打开插件页面")} ↗
+                      </button>
+                    )}
                   </div>
                   {composing ? (
                     <>
+                      <Skills
+                        skills={composing.skills}
+                        expanded={!route.action || undefined}
+                      />
                       {composing.status !== "loaded" ? (
                         <p className="notice">{t("工具已停用")}</p>
                       ) : composing.execution_type === "http" ? (

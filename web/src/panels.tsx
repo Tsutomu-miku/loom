@@ -61,7 +61,21 @@ export async function copyText(text: string) {
       /* The clipboard may require explicit browser permission. */
     }
   }
-  return false;
+  const previous = document.activeElement;
+  const field = document.createElement("textarea");
+  field.className = "clipboard-buffer";
+  field.value = text;
+  field.readOnly = true;
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    if (previous instanceof HTMLElement) previous.focus();
+  }
 }
 export const jsonText = (data: unknown) => JSON.stringify(data, null, 2);
 export function JsonView({ data }: { data: unknown }) {
@@ -94,8 +108,74 @@ export function JsonView({ data }: { data: unknown }) {
   );
 }
 
+export function Skills({
+  skills,
+  expanded,
+}: {
+  skills: Contract["skills"];
+  expanded?: boolean;
+}) {
+  const { t } = useLocale();
+  if (!skills?.length) return null;
+  return (
+    <details className="lm-card capability-skills" open={expanded}>
+      <summary>
+        {t("能力说明书")} · {skills.length}
+      </summary>
+      {skills.map(({ path, text }) => (
+        <details key={path} open={skills.length === 1}>
+          <summary className="mono">{path}</summary>
+          <pre className="capability-markdown">{text}</pre>
+        </details>
+      ))}
+    </details>
+  );
+}
+
+export function ResultJson({ result }: { result: unknown }) {
+  const { t } = useLocale();
+  const [copied, setCopied] = useState("");
+  return (
+    <>
+      <div className="lm-actions">
+        <button
+          type="button"
+          className="lm-btn lm-btn-sm"
+          onClick={() =>
+            void copyText(jsonText(result) ?? "").then((ok) =>
+              setCopied(t(ok ? "已复制" : "浏览器未授予剪贴板权限")),
+            )
+          }
+        >
+          {t("复制 JSON")}
+        </button>
+        <span role="status">{copied}</span>
+      </div>
+      <JsonView data={result} />
+    </>
+  );
+}
+
 const fieldLabel = (schema: Schema | undefined, value: string) =>
   schema?.properties?.[value]?.title ?? value.replaceAll("_", " ");
+function resultTable(data: Json, depth = 0): [string, Json[]] | undefined {
+  const entries = Object.entries(data);
+  for (const [key, value] of entries)
+    if (Array.isArray(value) && value.length && value.every(isRecord))
+      return [key, value];
+  if (depth < 3) {
+    for (const key of ["data", "body", "result"]) {
+      const value = data[key];
+      if (!isRecord(value)) continue;
+      const nested = resultTable(value, depth + 1);
+      if (nested) return nested;
+    }
+  }
+  const empty = entries.find(
+    ([, value]) => Array.isArray(value) && !value.length,
+  );
+  return empty ? [empty[0], []] : undefined;
+}
 function cell(name: string, value: unknown) {
   if (name === "status" && typeof value === "string")
     return <Badge value={value} />;
@@ -133,10 +213,8 @@ export function ResultView({
       </div>
     );
   const data = run.result.data ?? {};
-  const table = Object.entries(data).find(
-    ([, value]) => Array.isArray(value) && value.every(isRecord),
-  );
-  const records = table?.[1] as Json[] | undefined;
+  const table = resultTable(data);
+  const records = table?.[1];
   const recordSchema = table
     ? schema?.properties?.[table[0]]?.items
     : undefined;
@@ -237,8 +315,17 @@ export function ResultView({
             <p className="empty condensed">{t("没有结果项")}</p>
           )}
         </div>
+      ) : output === "table" ? (
+        <dl className="lm-card capability-result-fields">
+          {Object.entries(data).map(([name, value]) => (
+            <div key={name}>
+              <dt>{localize(fieldLabel(schema, name))}</dt>
+              <dd>{cell(name, value)}</dd>
+            </div>
+          ))}
+        </dl>
       ) : (
-        <JsonView data={run.result} />
+        <ResultJson result={run.result} />
       )}
       {run.result.warnings?.map((warning, index) => (
         <p className="warning" key={index}>
