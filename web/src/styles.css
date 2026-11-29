@@ -178,6 +178,14 @@ kbd {
 .node-select {
   max-width: min(160px, 24vw);
 }
+.device-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.device-status .dot.offline {
+  background: var(--text-muted);
+}
 .user-mark {
   display: grid;
   place-items: center;

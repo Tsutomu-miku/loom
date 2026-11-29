@@ -165,8 +165,10 @@ export function Devices({
                   <div className="mono muted">{node.id}</div>
                 </td>
                 <td>
-                  <span aria-hidden="true" className={`dot ${node.status}`} />{" "}
-                  {t(node.status === "online" ? "在线" : "离线")}
+                  <span className="device-status">
+                    <span aria-hidden="true" className={`dot ${node.status}`} />
+                    {t(node.status === "online" ? "在线" : "离线")}
+                  </span>
                 </td>
                 <td>
                   {[node.os, node.arch].filter(Boolean).join(" / ") || "—"}
