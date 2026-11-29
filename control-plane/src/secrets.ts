@@ -102,7 +102,7 @@ export class Redactor {
   }
 
   add(secret: string) {
-    this.known.push(secret);
+    if (!this.known.includes(secret)) this.known.push(secret);
   }
 
   remove(secret: string) {
@@ -115,7 +115,7 @@ export class Redactor {
     for (const secret of this.known)
       redacted = redacted.replaceAll(secret, () => mask);
     return redacted
-      .replace(/\bloom_mcp_[a-f0-9]{64}\b/g, mask)
+      .replace(/\bloom_(?:mcp|node)_[a-f0-9]{64}\b/g, mask)
       .replace(
         /\b((?:set-cookie|cookie|authorization)\s*[:=]\s*)[^\r\n]*/gi,
         `$1${mask}`,

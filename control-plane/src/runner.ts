@@ -15,6 +15,7 @@ interface Log {
   stream: "stdout" | "stderr";
   message: string;
 }
+export type LogSink = (stream: Log["stream"], message: string) => void;
 
 export function logs(data: string, runId: string): Log[] {
   let content: string;
@@ -76,6 +77,7 @@ export async function runCommand(options: {
   secrets: string[];
   mock: boolean;
   shutdown: AbortSignal;
+  onLog?: LogSink;
 }): Promise<{ status: "succeeded" | "failed" | "timed_out"; result: Result }> {
   const {
     data,
@@ -111,6 +113,7 @@ export async function runCommand(options: {
       const bytes = Buffer.byteLength(line);
       if (logged + bytes <= maxLogBytes - 256 && !truncated) {
         appendFileSync(file, line, { mode: 0o600 });
+        options.onLog?.(stream, message);
         logged += bytes;
       } else if (!truncated) {
         appendFileSync(file, row("[log output limit reached]"), {

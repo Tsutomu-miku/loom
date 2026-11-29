@@ -1,4 +1,6 @@
 import { reconcileRunRows } from "./run-rows";
+import type { Device } from "./api";
+import { NodeSelect } from "./nodes-view";
 import { useLocale } from "./locale";
 import {
   Box,
@@ -49,6 +51,8 @@ function externalUrl(value: string | undefined) {
 
 export function Catalog({
   all,
+  nodes,
+  nodeId,
   onOpen,
   onManage,
   hasPluginPage,
@@ -57,22 +61,26 @@ export function Catalog({
   localize,
 }: {
   all: Tool[];
+  nodes: Device[];
+  nodeId?: string;
   onOpen: (tool: Tool, action?: string) => void;
   onManage: () => void;
-  hasPluginPage: (id: string) => boolean;
-  onOpenPlugin: (id: string) => void;
-  onSkills: (id: string) => void;
+  hasPluginPage: (tool: Tool) => boolean;
+  onOpenPlugin: (tool: Tool) => void;
+  onSkills: (tool: Tool) => void;
   localize: (text: string, toolId: string) => string;
 }) {
   const { t, locale } = useLocale();
   const [keyword, setKeyword] = useState("");
   const [kind, setKind] = useState<Kind | "">("");
   const [tag, setTag] = useState("");
+  const [device, setDevice] = useState(nodeId ?? "");
   const search = keyword.trim().toLowerCase();
   const tags = [...new Set(all.flatMap((tool) => tool.tags))].sort();
   const tools = all.filter(
     (tool) =>
       (!kind || tool.kind === kind) &&
+      (!device || device === (tool.node_id ?? "local")) &&
       (!tag || tool.tags.includes(tag)) &&
       (!search ||
         [
@@ -100,6 +108,9 @@ export function Catalog({
         <p>{t("管理托管工具，查看动作并发起运行。")}</p>
       </div>
       <div className="filter-bar">
+        {nodes.some((node) => node.kind === "remote") && (
+          <NodeSelect all nodes={nodes} value={device} onChange={setDevice} />
+        )}
         <label className="search-box">
           <Search size={14} />
           <input
@@ -143,7 +154,10 @@ export function Catalog({
             const url =
               tool.ui?.mode === "link" ? externalUrl(tool.ui.url) : undefined;
             return (
-              <li key={tool.id} className="catalog-row">
+              <li
+                key={`${tool.node_id ?? "local"}/${tool.id}`}
+                className="catalog-row"
+              >
                 <button
                   className="record-main"
                   type="button"
@@ -158,6 +172,10 @@ export function Catalog({
                 </button>
                 <div className="record-meta">
                   {tool.kind && <Tag>{t(kindNames[tool.kind])}</Tag>}
+                  {(nodes.length > 1 ||
+                    (tool.node_id && tool.node_id !== "local")) && (
+                    <Tag>{tool.node_id ?? "local"}</Tag>
+                  )}
                   <span className="mono">{tool.version}</span>
                   <span>
                     {locale === "en"
@@ -169,11 +187,11 @@ export function Catalog({
                       <Tag key={item}>{item}</Tag>
                     ))}
                   </span>
-                  {hasPluginPage(tool.id) && (
+                  {hasPluginPage(tool) && (
                     <button
                       type="button"
                       className="lm-btn lm-btn-sm"
-                      onClick={() => onOpenPlugin(tool.id)}
+                      onClick={() => onOpenPlugin(tool)}
                     >
                       {t("打开插件页面")} ↗
                     </button>
@@ -184,7 +202,7 @@ export function Catalog({
                       <button
                         type="button"
                         className="lm-btn lm-btn-sm"
-                        onClick={() => onSkills(tool.id)}
+                        onClick={() => onSkills(tool)}
                       >
                         {t("能力说明书")} · {tool.skills.length}
                       </button>
@@ -249,6 +267,8 @@ export function Catalog({
 export function Runs({
   api,
   tools,
+  nodes,
+  nodeId,
   version,
   selected,
   liveRun,
@@ -257,6 +277,8 @@ export function Runs({
 }: {
   api: Api;
   tools: Tool[];
+  nodes: Device[];
+  nodeId?: string;
   version: number;
   selected?: string;
   liveRun?: Run;
@@ -266,22 +288,30 @@ export function Runs({
   const { t, locale } = useLocale();
   const [status, setStatus] = useState("");
   const [tool, setTool] = useState("");
+  const [device, setDevice] = useState(nodeId ?? "");
   const [offset, setOffset] = useState(0);
   const [loaded, setRuns] = useState<Run[]>();
-  const runs = reconcileRunRows(loaded, liveRun, status);
+  const visibleRun =
+    !device || device === (liveRun?.node_id ?? "local") ? liveRun : undefined;
+  const runs = reconcileRunRows(loaded, visibleRun, status);
   useEffect(() => {
     if (
-      liveRun &&
-      ["succeeded", "failed", "timed_out", "rejected"].includes(liveRun.status)
+      visibleRun &&
+      ["succeeded", "failed", "timed_out", "rejected"].includes(
+        visibleRun.status,
+      )
     )
-      setRuns((rows) => reconcileRunRows(rows, liveRun, status));
-  }, [liveRun, status]);
+      setRuns((rows) => reconcileRunRows(rows, visibleRun, status));
+  }, [visibleRun, status]);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     const refresh = () => {
       void api
-        .runs({ status, tool, limit: pageSize, offset }, controller.signal)
+        .runs(
+          { status, tool, node_id: device, limit: pageSize, offset },
+          controller.signal,
+        )
         .then((value) => {
           setRuns(value);
           setError("");
@@ -296,7 +326,7 @@ export function Runs({
       controller.abort();
       clearInterval(timer);
     };
-  }, [api, status, tool, offset, version]);
+  }, [api, status, tool, device, offset, version]);
   return (
     <>
       <div className="view-head">
@@ -304,6 +334,17 @@ export function Runs({
         <p>{t("选择记录，回放输出和执行日志。")}</p>
       </div>
       <div className="filter-bar">
+        {nodes.some((node) => node.kind === "remote") && (
+          <NodeSelect
+            all
+            nodes={nodes}
+            value={device}
+            onChange={(value) => {
+              setOffset(0);
+              setDevice(value);
+            }}
+          />
+        )}
         <select
           aria-label={t("运行状态")}
           value={status}
@@ -328,11 +369,13 @@ export function Runs({
           }}
         >
           <option value="">{t("所有工具")}</option>
-          {tools.map((value) => (
-            <option key={value.id} value={value.id}>
-              {localize(value.name, value.id)}
-            </option>
-          ))}
+          {[...new Map(tools.map((value) => [value.id, value])).values()].map(
+            (value) => (
+              <option key={value.id} value={value.id}>
+                {localize(value.name, value.id)}
+              </option>
+            ),
+          )}
         </select>
         <div className="pagination">
           <button
@@ -383,6 +426,9 @@ export function Runs({
                 </span>
                 <span className="record-meta">
                   <Tag>{run.actor}</Tag>
+                  {run.node_id && run.node_id !== "local" && (
+                    <Tag>{run.node_id}</Tag>
+                  )}
                   {run.dry_run && <Tag>{t("预演")}</Tag>}
                   <span className="mono">{duration(run)}</span>
                   <span title={run.created_at}>

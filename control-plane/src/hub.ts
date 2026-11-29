@@ -1,5 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import type { McpBridgeOptions } from "./kernel/types.js";
 import { isDeepStrictEqual } from "node:util";
 import type { Config } from "./config.js";
@@ -7,13 +9,21 @@ import {
   isObject,
   loadManifest,
   validateInvocation,
+  validateResult,
   validateValue,
   validationErrors,
 } from "./contracts.js";
-import type { Action, Invocation, JsonObject } from "./contracts.js";
+import type {
+  Action,
+  Invocation,
+  JsonObject,
+  Manifest,
+  Result,
+} from "./contracts.js";
 import { packageRevision, Registry } from "./registry.js";
 import type { CatalogFilters } from "./registry.js";
 import { logs, runCommand } from "./runner.js";
+import type { LogSink } from "./runner.js";
 import { Redactor, secretValues } from "./secrets.js";
 import { Kernel } from "./kernel/kernel.js";
 import { PackInstallError } from "./kernel/pack-installer.js";
@@ -21,20 +31,27 @@ import { runHost } from "./kernel/host-runner.js";
 import type { Tool } from "./registry.js";
 import { active, Store } from "./store.js";
 import type { Identity, Run, Status } from "./store.js";
+import { HubError } from "./errors.js";
+import { localNode, NodeRegistry } from "./nodes/registry.js";
+import type { NodeLink } from "./nodes/registry.js";
+import type { EdgeAction, NodeContract, Snapshot } from "./nodes/protocol.js";
+export { HubError } from "./errors.js";
 
-export class HubError extends Error {
-  constructor(
-    readonly statusCode: number,
-    message: string,
-    readonly details?: string[],
-  ) {
-    super(message);
-  }
-}
+type Target = {
+  tool: Tool;
+  action: Action;
+  manifest: Manifest;
+  node_id: string;
+  node_name: string;
+  link?: NodeLink;
+  remote?: NodeContract;
+};
+const admin: Identity = { actor: "human:admin", role: "human_admin" };
 
 export class Hub {
   readonly store: Store;
   readonly kernel: Kernel;
+  readonly nodes: NodeRegistry;
   private changing = false;
   private routeCalls = 0;
   private readonly registry: Registry;
@@ -51,6 +68,7 @@ export class Hub {
     this.secrets = [
       ...config.identities.map((entry) => entry.token),
       ...(config.githubToken ? [config.githubToken] : []),
+      ...(config.nodeSecret ? [config.nodeSecret] : []),
     ];
     this.redact = new Redactor(this.secrets);
     this.registry = new Registry(this.redact);
@@ -61,6 +79,14 @@ export class Hub {
       (tools) => this.registry.replace(tools),
       this.redact,
       (id, options) => this.createMcpBridge(id, options),
+    );
+    this.nodes = new NodeRegistry(
+      this.store.nodes,
+      this.redact,
+      (type, payload) => {
+        void this.kernel.emitSystemEvent(type, payload);
+      },
+      () => this.registry.catalog(admin, { enabled: true }),
     );
   }
 
@@ -93,6 +119,7 @@ export class Hub {
 
   stop() {
     this.shutdown.abort();
+    this.nodes.close();
   }
 
   async close() {
@@ -102,12 +129,29 @@ export class Hub {
     this.store.close();
   }
 
-  catalog(identity: Identity, filters: CatalogFilters) {
-    return this.registry.catalog(identity, filters);
+  catalog(identity: Identity, filters: CatalogFilters & { node_id?: string }) {
+    const remote =
+      filters.node_id === "local" ? [] : this.nodes.catalog(identity, filters);
+    if (filters.node_id && filters.node_id !== "local") return remote;
+    return [
+      ...this.registry.catalog(identity, filters).map((row) => ({
+        ...row,
+        node_id: "local",
+        node_name: localNode.name,
+      })),
+      ...remote,
+    ];
   }
 
-  describe(identity: Identity, fqn: string) {
-    const { action, manifest, tool } = this.find(identity, fqn);
+  describe(identity: Identity, fqn: string, nodeId?: string) {
+    const target = this.find(identity, fqn, nodeId);
+    return this.describeTarget(target, fqn);
+  }
+
+  private describeTarget(
+    { action, manifest, tool, node_id, node_name, remote }: Target,
+    fqn: string,
+  ) {
     const { execution, ...contract } = action;
     const schemas = [contract.input_schema, contract.output_schema].map(
       publicSchema,
@@ -129,13 +173,42 @@ export class Hub {
       version: manifest.version,
       status: tool.status,
       execution_type: execution.type,
-      skills: tool.skills?.map(({ path, text }) => ({
+      node_id,
+      node_name,
+      skills: (remote?.skills ?? tool.skills)?.map(({ path, text }) => ({
         path,
         text: new Redactor([...this.secrets, ...(tool.secrets ?? [])]).text(
           text,
         ),
       })),
     };
+  }
+
+  nodeSnapshot(): Snapshot {
+    const catalog = this.registry.catalog(admin, { enabled: true });
+    const contracts: NodeContract[] = [];
+    for (const tool of catalog) {
+      tool.actions = tool.actions.filter(({ fqn }) => {
+        const target = this.find(admin, fqn, "local");
+        const { type } = target.action.execution;
+        if (type === "http" || !target.tool.revision) return false;
+        const { input_schema, output_schema, ...description } =
+          this.describeTarget(target, fqn);
+        contracts.push({
+          ...description,
+          input_schema: isObject(input_schema) ? input_schema : undefined,
+          output_schema: isObject(output_schema) ? output_schema : undefined,
+          execution_type: type,
+          package_revision: target.tool.revision,
+        });
+        return true;
+      });
+    }
+    const ui_manifest = this.kernel.uiManifest();
+    ui_manifest.plugins = ui_manifest.plugins.filter(
+      (plugin) => !plugin.builtin,
+    );
+    return { catalog, contracts, ui_manifest };
   }
 
   validate(source: string) {
@@ -184,6 +257,7 @@ export class Hub {
     identity: Identity,
     request: {
       fqn: string;
+      node_id?: string;
       input: JsonObject;
       dry_run: boolean;
       confirmed?: boolean;
@@ -193,7 +267,8 @@ export class Hub {
     if (this.shutdown.signal.aborted)
       throw new HubError(503, "Control plane is stopping");
     if (this.changing) throw new HubError(409, "Plugins are reloading");
-    const { action, manifest, tool } = this.find(identity, request.fqn);
+    const target = this.find(identity, request.fqn, request.node_id);
+    const { action, manifest, tool } = target;
     this.runnable(tool.status, action);
     if (
       action.risk === "write" &&
@@ -206,12 +281,9 @@ export class Hub {
     if (request.dry_run && !action.supports_dry_run)
       throw new HubError(422, "Action does not support dry_run");
     const input = structuredClone(request.input);
-    const config = this.settings(
-      tool,
-      action,
-      manifest.id,
-      manifest.config_schema,
-    );
+    const config = target.link
+      ? {}
+      : this.settings(tool, action, manifest.id, manifest.config_schema);
     const secrets = [
       ...this.secrets,
       ...(tool.secrets ?? []),
@@ -247,8 +319,8 @@ export class Hub {
         ),
       );
     }
-    const revision = this.currentRevision(tool.directory, tool.revision);
-    const lock = this.lockKey(action, input);
+    const revision = this.targetRevision(target);
+    const lock = this.lockKey(action, input, target.node_id);
     const needsConfirmation = action.risk === "confirm" && !request.dry_run;
     const confirmed =
       needsConfirmation &&
@@ -259,6 +331,8 @@ export class Hub {
     if (status === "queued") this.ensureAvailable(action, lock);
     const run: Run = {
       package_revision: revision,
+      node_id: target.node_id,
+      node_name: target.node_name,
       run_id: invocation.run_id,
       action: request.fqn,
       tool_id: manifest.id,
@@ -282,7 +356,7 @@ export class Hub {
       run,
     );
     if (status === "queued")
-      this.enqueue(tool, revision, action, invocation, config, secrets, lock);
+      this.enqueue(target, revision, invocation, config, secrets, lock);
     else this.publishRunEvent("core.approval.requested", invocation, status);
     return run;
   }
@@ -295,15 +369,18 @@ export class Hub {
     if (this.shutdown.signal.aborted)
       throw new HubError(503, "Control plane is stopping");
     if (this.changing) throw new HubError(409, "Plugins are reloading");
-    const { tool, action, manifest } = this.find(identity, run.action);
+    const target = this.find(identity, run.action, run.node_id ?? "local");
+    const { tool, action, manifest } = target;
     this.runnable(tool.status, action);
     const { invocation, revision, config, mock } = this.store.job(runId);
     if (
-      this.currentRevision(tool.directory, tool.revision) !== revision ||
+      this.targetRevision(target) !== revision ||
       mock !== this.config.mock ||
       !isDeepStrictEqual(
         config,
-        this.settings(tool, action, manifest.id, manifest.config_schema),
+        target.link
+          ? {}
+          : this.settings(tool, action, manifest.id, manifest.config_schema),
       )
     ) {
       throw new HubError(
@@ -311,7 +388,7 @@ export class Hub {
         "Tool package or configuration changed. Reject this run and submit a new request",
       );
     }
-    const lock = this.lockKey(action, invocation.input);
+    const lock = this.lockKey(action, invocation.input, target.node_id);
     this.ensureAvailable(action, lock);
     const updated = this.store.decide(run, identity.actor, true);
     const secrets = [
@@ -320,7 +397,7 @@ export class Hub {
       ...secretValues(manifest.config_schema, config),
       ...secretValues(action.input_schema, invocation.input),
     ];
-    this.enqueue(tool, revision, action, invocation, config, secrets, lock);
+    this.enqueue(target, revision, invocation, config, secrets, lock);
     return updated;
   }
 
@@ -337,6 +414,7 @@ export class Hub {
       tool?: string;
       action?: string;
       status?: Status;
+      node_id?: string;
       limit: number;
       offset: number;
     },
@@ -358,10 +436,55 @@ export class Hub {
     );
   }
 
-  private find(identity: Identity, fqn: string) {
-    const entry = this.registry.find(identity, fqn);
-    if (!entry) throw new HubError(404, "Action not found");
-    return entry;
+  private find(identity: Identity, fqn: string, nodeId?: string): Target {
+    const local =
+      !nodeId || nodeId === "local"
+        ? this.registry.find(identity, fqn)
+        : undefined;
+    const remotes =
+      nodeId === "local" ? [] : this.nodes.find(identity, fqn, nodeId);
+    const candidates = [
+      ...(local?.tool.status === "loaded" ? ["local"] : []),
+      ...remotes.map(({ entry }) => entry.node_id),
+    ];
+    if (candidates.length > 1)
+      throw new HubError(409, "node_selection_required", undefined, candidates);
+    if (remotes[0]) {
+      const { entry, contract, link } = remotes[0];
+      const action = {
+        ...contract,
+        execution: { type: contract.execution_type },
+      };
+      return {
+        action,
+        link,
+        remote: contract,
+        node_id: entry.node_id,
+        node_name: entry.node_name,
+        tool: {
+          directory: "",
+          status: "loaded",
+          errors: [],
+          revision: contract.package_revision,
+        },
+        manifest: {
+          id: entry.id,
+          name: entry.name,
+          version: entry.version ?? "0.0.0",
+          kind: entry.kind ?? "service",
+          description: entry.description ?? "",
+          tags: entry.tags,
+          actions: [action],
+        },
+      };
+    }
+    if (!local) throw new HubError(404, "Action not found");
+    return { ...local, node_id: "local", node_name: localNode.name };
+  }
+
+  private targetRevision(target: Target) {
+    if (target.remote) return target.remote.package_revision;
+    return this.currentRevision(target.tool.directory, target.tool.revision);
   }
 
   private settings(
@@ -405,7 +528,7 @@ export class Hub {
       );
   }
 
-  private lockKey(action: Action, input: JsonObject) {
+  private lockKey(action: Action, input: JsonObject, node: string) {
     const key = action.concurrency_key?.replace(
       /\{\{input\.([\w-]+)\}\}/g,
       (_, key: string) => {
@@ -424,7 +547,9 @@ export class Hub {
     );
     return key === undefined
       ? undefined
-      : createHash("sha256").update(key).digest("hex");
+      : createHash("sha256")
+          .update(node + "\0" + key)
+          .digest("hex");
   }
 
   private ensureAvailable(action: Action, lock?: string) {
@@ -454,10 +579,157 @@ export class Hub {
       .catch(() => console.warn("Unable to broadcast run event", type));
   }
 
-  private enqueue(
-    tool: Tool,
+  private executeLocal(
+    target: Target,
+    invocation: Invocation,
+    config: JsonObject,
+    secrets: string[],
+    signal: AbortSignal,
+    onLog?: LogSink,
+  ) {
+    const { tool, action } = target;
+    const handler = tool.handlers?.get(action.id);
+    if (action.execution.type === "host" && !handler)
+      throw Error("Missing Host action");
+    return handler
+      ? runHost(
+          handler,
+          action,
+          invocation,
+          this.config.data,
+          secrets,
+          signal,
+          onLog,
+        )
+      : runCommand({
+          data: this.config.data,
+          directory: tool.directory,
+          action,
+          invocation,
+          config,
+          secrets,
+          mock: this.config.mock,
+          shutdown: signal,
+          onLog,
+        });
+  }
+
+  async executeFromHub(
+    request: EdgeAction,
+    signal: AbortSignal,
+    onLog: LogSink,
+  ) {
+    if (this.changing) throw new HubError(409, "edge_reloading");
+    const target = this.find(admin, request.fqn, "local");
+    const { action, tool, manifest } = target;
+    this.runnable(tool.status, action);
+    if (this.targetRevision(target) !== request.package_revision)
+      throw new HubError(409, "node_package_changed");
+    if (request.dry_run && !action.supports_dry_run)
+      throw new HubError(422, "invalid_input");
+    const invocation: Invocation = {
+      run_id: request.run_id,
+      tool_id: manifest.id,
+      action_id: action.id,
+      input: request.input,
+      actor: request.actor,
+      trigger: request.trigger,
+      dry_run: request.dry_run,
+      reason: request.reason,
+    };
+    if (
+      !validateInvocation(invocation) ||
+      validateValue(action.input_schema, invocation.input).length
+    )
+      throw new HubError(422, "invalid_input");
+    const config = this.settings(
+      tool,
+      action,
+      manifest.id,
+      manifest.config_schema,
+    );
+    const secrets = [
+      ...this.secrets,
+      ...(tool.secrets ?? []),
+      ...secretValues(manifest.config_schema, config),
+      ...secretValues(action.input_schema, invocation.input),
+    ];
+    return this.pluginRoute(() =>
+      this.executeLocal(
+        target,
+        invocation,
+        config,
+        secrets,
+        AbortSignal.any([signal, this.shutdown.signal]),
+        onLog,
+      ),
+    );
+  }
+
+  private async executeRemote(
+    target: Target & { link: NodeLink },
     revision: string,
-    action: Action,
+    invocation: Invocation,
+    secrets: string[],
+  ): Promise<{ status: "succeeded" | "failed" | "timed_out"; result: Result }> {
+    const dir = join(this.config.data, "logs");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const path = join(dir, invocation.run_id + ".ndjson");
+    const redact = new Redactor(secrets);
+    let bytes = 0;
+    const reply = await target.link.invoke(
+      invocation.tool_id + "." + invocation.action_id,
+      revision,
+      invocation,
+      target.action,
+      this.shutdown.signal,
+      (stream, message) => {
+        if (bytes >= 1024 * 1024) return;
+        const line =
+          JSON.stringify({
+            ts: new Date().toISOString(),
+            stream,
+            message: this.redact.text(redact.text(message)).slice(0, 32768),
+          }) + "\n";
+        bytes += Buffer.byteLength(line);
+        if (bytes <= 1024 * 1024) appendFileSync(path, line, { mode: 0o600 });
+      },
+    );
+    const value = reply.result;
+    const status = reply.status;
+    if (
+      (status !== "succeeded" &&
+        status !== "failed" &&
+        status !== "timed_out") ||
+      !validateResult(value) ||
+      value.ok !== (status === "succeeded") ||
+      Buffer.byteLength(JSON.stringify(value)) > 256 * 1024 ||
+      (value.ok &&
+        validateValue(target.action.output_schema, value.data ?? {}, false)
+          .length)
+    )
+      return {
+        status: "failed" as const,
+        result: { ok: false, summary: "invalid_result" },
+      };
+    const output = new Redactor([
+      ...secrets,
+      ...secretValues(target.action.output_schema, value.data),
+    ]);
+    return {
+      status,
+      result: {
+        ...value,
+        ...(output.value(value) as JsonObject),
+        ok: value.ok,
+        summary: this.redact.text(output.text(value.summary)),
+      },
+    };
+  }
+
+  private enqueue(
+    target: Target,
+    revision: string,
     invocation: Invocation,
     config: JsonObject,
     secrets: string[],
@@ -468,46 +740,58 @@ export class Hub {
         ? undefined
         : (this.locks.get(lock) ?? new Set<Promise<void>>());
     if (lock !== undefined && queue) this.locks.set(lock, queue);
+    const { link } = target;
+    let settled = false;
+    const finish = (
+      status: "succeeded" | "failed" | "timed_out",
+      result: { ok: boolean; summary: string },
+    ) => {
+      if (settled) return;
+      settled = true;
+      this.store.finish(invocation.run_id, status, result);
+      if (status !== "succeeded")
+        this.publishRunEvent("core.run.failed", invocation, status);
+    };
+    const lost = () =>
+      finish("failed", { ok: false, summary: "node_disconnected" });
+    link?.closed.signal.addEventListener("abort", lost, { once: true });
+    if (link?.closed.signal.aborted) lost();
     const job = Promise.allSettled(queue ?? []).then(async () => {
       try {
-        this.currentRevision(tool.directory, revision);
+        if (settled) return;
+        if (this.targetRevision(target) !== revision)
+          throw Error("Tool package changed");
         this.store.start(invocation.run_id);
-        const handler = tool.handlers?.get(action.id);
-        if (action.execution.type === "host" && !handler)
-          throw new Error("Missing Host action");
-        const { status, result } = handler
-          ? await runHost(
-              handler,
-              action,
+        const { status, result } = link
+          ? await this.executeRemote(
+              { ...target, link },
+              revision,
               invocation,
-              this.config.data,
               secrets,
-              this.shutdown.signal,
             )
-          : await runCommand({
-              data: this.config.data,
-              directory: tool.directory,
-              action,
+          : await this.executeLocal(
+              target,
               invocation,
               config,
               secrets,
-              mock: this.config.mock,
-              shutdown: this.shutdown.signal,
-            });
-        this.store.finish(invocation.run_id, status, result);
-        if (status !== "succeeded")
-          this.publishRunEvent("core.run.failed", invocation, status);
-      } catch {
-        this.store.finish(invocation.run_id, "failed", {
+              this.shutdown.signal,
+            );
+        finish(status, result);
+      } catch (error) {
+        const summary =
+          link && error instanceof HubError
+            ? error.message
+            : "execution_failed";
+        finish(summary === "node_timeout" ? "timed_out" : "failed", {
           ok: false,
-          summary: "execution_failed",
+          summary,
         });
-        this.publishRunEvent("core.run.failed", invocation, "failed");
       }
     });
     queue?.add(job);
     this.running.add(job);
     const release = () => {
+      link?.closed.signal.removeEventListener("abort", lost);
       this.running.delete(job);
       queue?.delete(job);
       if (lock !== undefined && queue?.size === 0) this.locks.delete(lock);

@@ -50,7 +50,11 @@ export class Client {
       case "catalog_list":
         return this.request("/catalog", undefined, args);
       case "describe_action":
-        return this.request(`/actions/${encodeURIComponent(String(args.fqn))}`);
+        return this.request(
+          `/actions/${encodeURIComponent(String(args.fqn))}`,
+          undefined,
+          { node_id: args.node_id },
+        );
       case "invoke_action": {
         const { fqn, ...body } = args;
         return this.request(

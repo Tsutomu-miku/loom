@@ -14,8 +14,17 @@ interface NavItem {
   groupLabel?: string;
 }
 
-export function toolPath(tool: string, action?: string) {
-  return `/capabilities/${tool}${action ? `/${action}` : ""}`;
+export function toolPath(tool: string, action?: string, nodeId?: string) {
+  return nodePath(`/capabilities/${tool}${action ? `/${action}` : ""}`, nodeId);
+}
+
+export function nodePath(path: string, nodeId?: string) {
+  if (!nodeId || nodeId === "local") return path;
+  if (path.startsWith("/p/")) return `/n/${encodeURIComponent(nodeId)}${path}`;
+  if (path === "/capabilities" || path.startsWith("/capabilities/")) {
+    return path + "?node=" + encodeURIComponent(nodeId);
+  }
+  return path;
 }
 
 export function workspaceNavigation(

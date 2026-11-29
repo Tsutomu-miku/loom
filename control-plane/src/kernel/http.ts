@@ -9,6 +9,8 @@ import type { Hub } from "../hub.js";
 import type { Identity } from "../store.js";
 import { defaultPluginBodyBytes, maxPluginBodyBytes } from "./types.js";
 import type { RouteResult } from "./types.js";
+import { registerNodeHttp } from "../nodes/http.js";
+import { headersFor, requestHeaders } from "../nodes/protocol.js";
 
 const idPattern = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/);
 const enabled = z.object({ enabled: z.boolean() }).strict();
@@ -17,6 +19,7 @@ export function registerPluginHttp(
   app: FastifyInstance,
   hub: Hub,
   authenticate: (request: FastifyRequest, admin?: boolean) => Identity,
+  edge = false,
 ) {
   // Browser ESM imports cannot add a Bearer header. This random process-local
   // cookie gates static modules only; it never authorizes a plugin API route.
@@ -33,13 +36,16 @@ export function registerPluginHttp(
     )
       authenticate(request);
   }
+  function issueTicket(request: FastifyRequest, reply: FastifyReply) {
+    reply.header(
+      "Set-Cookie",
+      `${cookieName}=${moduleTicket}; HttpOnly; SameSite=Strict; Path=/api/v1/; Max-Age=1800${request.protocol === "https" ? "; Secure" : ""}`,
+    );
+  }
+  if (!edge) registerNodeHttp(app, hub, authenticate, allowAsset, issueTicket);
   app.get("/api/v1/ui/manifest", (request, reply) => {
-    const actor = authenticate(request);
-    if (actor.role === "human_admin")
-      reply.header(
-        "Set-Cookie",
-        `${cookieName}=${moduleTicket}; HttpOnly; SameSite=Strict; Path=/api/v1/p/; Max-Age=1800${request.protocol === "https" ? "; Secure" : ""}`,
-      );
+    if (authenticate(request).role === "human_admin")
+      issueTicket(request, reply);
     reply.header("Cache-Control", "no-store");
     return hub.kernel.uiManifest();
   });
@@ -144,112 +150,119 @@ export function registerPluginHttp(
     FastifyRequest,
     { chunks: Buffer[]; digest: Buffer }
   >();
-  app.all(
-    "/api/v1/p/:pluginId/*",
-    {
-      bodyLimit: maxPluginBodyBytes,
-      onRequest: async (request) => {
-        const { pluginId, "*": path } = paramsSchema.parse(request.params);
-        if (/%(?:2e|2f|5c|25)|\\/i.test(request.url.split("?")[0] ?? ""))
-          throw new HubError(404, "Plugin route not found");
-        if (path.startsWith("ui/")) {
-          allowAsset(request);
-          if (request.method !== "GET" && request.method !== "HEAD")
-            throw new HubError(405, "Assets are read-only");
-          return;
-        }
-        const resolved = hub.kernel.route(pluginId, request.method, path);
-        if (resolved?.route.signedWebhook) {
-          const signature = request.headers["x-signature"];
-          const hex =
-            typeof signature === "string" &&
-            /^sha1=([a-f0-9]{40})$/i.exec(signature)?.[1];
-          if (!hex || !resolved.route.signedWebhook(resolved.params))
-            throw new HubError(401, "Valid webhook signature required");
-          signatures.set(request, {
-            chunks: [],
-            digest: Buffer.from(hex, "hex"),
-          });
-        } else authenticate(request, resolved?.route.auth !== "any");
-        if (!resolved) throw new HubError(404, "Plugin route not found");
-        const limit = resolved.route.maxBodyBytes ?? defaultPluginBodyBytes;
-        if (Number(request.headers["content-length"]) > limit)
-          throw new HubError(413, "Plugin request body is too large");
-        routes.set(request, resolved);
-      },
-      preParsing: async (request, _reply, payload) => {
-        const max =
-          routes.get(request)?.route.maxBodyBytes ?? defaultPluginBodyBytes;
-        const signed = signatures.get(request);
-        const limited = Object.assign(
-          new Transform({
-            transform(chunk: Buffer, _encoding, callback) {
-              limited.receivedEncodedLength += chunk.length;
-              if (limited.receivedEncodedLength > max)
-                callback(new HubError(413, "Plugin request body is too large"));
-              else {
-                signed?.chunks.push(chunk);
-                callback(null, chunk);
-              }
-            },
-          }),
-          { receivedEncodedLength: 0 },
-        );
-        payload.on("error", (error) => limited.destroy(error));
-        return payload.pipe(limited);
-      },
-    },
-    async (request, reply) => {
-      const params = paramsSchema.parse(request.params);
-      const path = params["*"];
-      if (path.startsWith("ui/")) {
-        const asset = hub.kernel.asset(params.pluginId, path.slice(3));
-        if (!asset) throw new HubError(404, "Asset not found");
-        reply
-          .header("Cache-Control", "no-store")
-          .header("X-Content-Type-Options", "nosniff");
-        return reply.type(asset.type).send(createReadStream(asset.file));
-      }
-      const { result, redact } = await hub.pluginRoute(async () => {
-        const resolved = hub.kernel.route(
-          params.pluginId,
-          request.method,
-          path,
-        );
-        if (!resolved || resolved.route !== routes.get(request)?.route)
-          throw new HubError(409, "Plugin route changed. Retry the request.");
-        let actor: Identity | undefined;
-        if (resolved.route.signedWebhook) {
+  const registerPluginPath = (prefix: string) =>
+    app.all(
+      prefix + "/:pluginId/*",
+      {
+        bodyLimit: maxPluginBodyBytes,
+        onRequest: async (request) => {
+          const { pluginId, "*": path } = paramsSchema.parse(request.params);
+          if (/%(?:2e|2f|5c|25)|\\/i.test(request.url.split("?")[0] ?? ""))
+            throw new HubError(404, "Plugin route not found");
+          if (path.startsWith("ui/")) {
+            allowAsset(request);
+            if (request.method !== "GET" && request.method !== "HEAD")
+              throw new HubError(405, "Assets are read-only");
+            return;
+          }
+          const resolved = hub.kernel.route(pluginId, request.method, path);
+          if (resolved?.route.signedWebhook) {
+            const signature = request.headers["x-signature"];
+            const hex =
+              typeof signature === "string" &&
+              /^sha1=([a-f0-9]{40})$/i.exec(signature)?.[1];
+            if (!hex || !resolved.route.signedWebhook(resolved.params))
+              throw new HubError(401, "Valid webhook signature required");
+            signatures.set(request, {
+              chunks: [],
+              digest: Buffer.from(hex, "hex"),
+            });
+          } else authenticate(request, resolved?.route.auth !== "any");
+          if (!resolved) throw new HubError(404, "Plugin route not found");
+          const limit = resolved.route.maxBodyBytes ?? defaultPluginBodyBytes;
+          if (Number(request.headers["content-length"]) > limit)
+            throw new HubError(413, "Plugin request body is too large");
+          routes.set(request, resolved);
+        },
+        preParsing: async (request, _reply, payload) => {
+          const max =
+            routes.get(request)?.route.maxBodyBytes ?? defaultPluginBodyBytes;
           const signed = signatures.get(request);
-          const secret = resolved.route.signedWebhook(resolved.params);
-          if (
-            !signed ||
-            !secret ||
-            !timingSafeEqual(
-              createHmac("sha1", secret)
-                .update(Buffer.concat(signed.chunks))
-                .digest(),
-              signed.digest,
+          const limited = Object.assign(
+            new Transform({
+              transform(chunk: Buffer, _encoding, callback) {
+                limited.receivedEncodedLength += chunk.length;
+                if (limited.receivedEncodedLength > max)
+                  callback(
+                    new HubError(413, "Plugin request body is too large"),
+                  );
+                else {
+                  signed?.chunks.push(chunk);
+                  callback(null, chunk);
+                }
+              },
+            }),
+            { receivedEncodedLength: 0 },
+          );
+          payload.on("error", (error) => limited.destroy(error));
+          return payload.pipe(limited);
+        },
+      },
+      async (request, reply) => {
+        const params = paramsSchema.parse(request.params);
+        const path = params["*"];
+        if (path.startsWith("ui/")) {
+          const asset = hub.kernel.asset(params.pluginId, path.slice(3));
+          if (!asset) throw new HubError(404, "Asset not found");
+          reply
+            .header("Cache-Control", "no-store")
+            .header("X-Content-Type-Options", "nosniff");
+          return reply.type(asset.type).send(createReadStream(asset.file));
+        }
+        const { result, redact } = await hub.pluginRoute(async () => {
+          const resolved = hub.kernel.route(
+            params.pluginId,
+            request.method,
+            path,
+          );
+          if (!resolved || resolved.route !== routes.get(request)?.route)
+            throw new HubError(409, "Plugin route changed. Retry the request.");
+          let actor: Identity | undefined;
+          if (resolved.route.signedWebhook) {
+            const signed = signatures.get(request);
+            const secret = resolved.route.signedWebhook(resolved.params);
+            if (
+              !signed ||
+              !secret ||
+              !timingSafeEqual(
+                createHmac("sha1", secret)
+                  .update(Buffer.concat(signed.chunks))
+                  .digest(),
+                signed.digest,
+              )
             )
-          )
-            throw new HubError(401, "Valid webhook signature required");
-        } else actor = authenticate(request, resolved.route.auth !== "any");
-        const controller = new AbortController();
-        reply.raw.once("close", () => controller.abort());
-        const result = await resolved.route.handler({
-          actor,
-          params: resolved.params,
-          query: request.query,
-          body: request.body,
-          signal: controller.signal,
-          headers: request.headers,
+              throw new HubError(401, "Valid webhook signature required");
+          } else actor = authenticate(request, resolved.route.auth !== "any");
+          const controller = new AbortController();
+          reply.raw.once("close", () => controller.abort());
+          const result = await resolved.route.handler({
+            actor,
+            params: resolved.params,
+            query: request.query,
+            body: request.body,
+            signal: controller.signal,
+            headers: edge
+              ? headersFor(request.headers, requestHeaders)
+              : request.headers,
+          });
+          return { result, redact: resolved.redact };
         });
-        return { result, redact: resolved.redact };
-      });
-      if ("raw" in result) return sendRaw(reply, result);
-      return reply.code(result.status ?? 200).send(redact.value(result.body));
-    },
-  );
+        if ("raw" in result) return sendRaw(reply, result);
+        return reply.code(result.status ?? 200).send(redact.value(result.body));
+      },
+    );
+  registerPluginPath("/api/v1/p");
+  if (!edge) registerPluginPath("/api/v1/nodes/local/p");
 }
 
 const paramsSchema = z.object({ pluginId: idPattern, "*": z.string() });

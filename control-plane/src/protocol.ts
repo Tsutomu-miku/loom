@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { nodeId } from "./nodes/protocol.js";
 
 export const catalogSchema = z
   .object({
@@ -6,10 +7,11 @@ export const catalogSchema = z
     kind: z.enum(["script", "service", "adapter"]).optional(),
     keyword: z.string().optional(),
     enabled: z.boolean().optional(),
+    node_id: nodeId.optional(),
   })
   .strict();
 export const describeSchema = z
-  .object({ fqn: z.string().min(1).max(100) })
+  .object({ fqn: z.string().min(1).max(100), node_id: nodeId.optional() })
   .strict();
 export const invokeSchema = describeSchema.extend({
   input: z.record(z.string(), z.unknown()).default({}),
@@ -29,6 +31,7 @@ export const listSchema = z
   .object({
     tool: z.string().optional(),
     action: z.string().optional(),
+    node_id: nodeId.optional(),
     status: z
       .enum([
         "pending_approval",

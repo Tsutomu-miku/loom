@@ -175,6 +175,9 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.node-select {
+  max-width: min(160px, 24vw);
+}
 .user-mark {
   display: grid;
   place-items: center;

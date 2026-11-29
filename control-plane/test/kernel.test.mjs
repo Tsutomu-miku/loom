@@ -215,7 +215,7 @@ test("SQLite v1 migration preserves tables and scopes encrypted plugin values", 
     try {
       assert.equal(
         inspect.prepare("PRAGMA user_version").get().user_version,
-        2,
+        3,
       );
       for (const row of inspect.prepare("SELECT value FROM plugin_kv").all()) {
         assert.doesNotMatch(row.value, /private-fixture-string/);

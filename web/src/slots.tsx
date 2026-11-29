@@ -94,6 +94,7 @@ export function SlotMount({
   onInvoke,
   sessionMode,
   theme,
+  nodeId,
 }: {
   contribution: Contribution;
   api: Api;
@@ -103,11 +104,19 @@ export function SlotMount({
   onInvoke(): void;
   sessionMode: Session["mode"];
   theme: Theme;
+  nodeId?: string;
 }) {
   const { plugin, slot } = contribution;
   const { locale, t } = useLocale();
   const id = plugin.id;
-  const { entry_url: entry, mode, url } = plugin.ui;
+  const { entry_url: localEntry, mode, url } = plugin.ui;
+  const remoteBase = nodeId
+    ? `/api/v1/nodes/${encodeURIComponent(nodeId)}`
+    : undefined;
+  const entry =
+    remoteBase && localEntry?.startsWith("/api/v1/p/")
+      ? remoteBase + localEntry.slice("/api/v1".length)
+      : localEntry;
   const exportName = slot.export ?? "mount";
   const container = useRef<HTMLDivElement>(null);
   const [failure, setFailure] = useState("");
@@ -138,7 +147,7 @@ export function SlotMount({
   useEffect(() => {
     if (mode !== "module") return;
     const host = container.current;
-    const base = `/api/v1/p/${encodeURIComponent(id)}/ui/`;
+    const base = `${remoteBase ?? "/api/v1"}/p/${encodeURIComponent(id)}/ui/`;
     if (
       !host ||
       !entry?.startsWith(base) ||
@@ -201,9 +210,10 @@ export function SlotMount({
             path,
             options,
             signal ? AbortSignal.any([owner.signal, signal]) : owner.signal,
+            nodeId,
           ),
         apiFetch: (path, options) =>
-          api.pluginFetch(id, path, options, owner.signal),
+          api.pluginFetch(id, path, options, owner.signal, nodeId),
         invokeAction: async (fqn, input, dryRun = false, confirmed = false) => {
           const run = await api.invoke(
             fqn,
@@ -211,26 +221,45 @@ export function SlotMount({
             dryRun,
             undefined,
             confirmed,
+            nodeId ?? "local",
           );
           onInvoke();
           return run;
         },
-        recentRuns: () => api.runs({ tool: id, limit: 10 }, owner.signal),
+        recentRuns: () =>
+          api.runs(
+            { tool: id, limit: 10, node_id: nodeId ?? "local" },
+            owner.signal,
+          ),
         getRun: async (runId) => {
           const run = await api.run(runId, false, owner.signal);
-          if (run.tool_id !== id)
+          if (
+            run.tool_id !== id ||
+            (run.node_id ?? "local") !== (nodeId ?? "local")
+          )
             throw new Error("Run belongs to another plugin");
           return run;
         },
         getRunLogs: async (runId) => {
           const run = await api.run(runId, true, owner.signal);
-          if (run.tool_id !== id)
+          if (
+            run.tool_id !== id ||
+            (run.node_id ?? "local") !== (nodeId ?? "local")
+          )
             throw new Error("Run belongs to another plugin");
           return run;
         },
         toast: notify,
         navigate: (path) => {
-          if (isLocalRoute(path)) navigate(path);
+          if (!isLocalRoute(path)) return;
+          if (nodeId && path.startsWith("/p/"))
+            navigate(`/n/${encodeURIComponent(nodeId)}${path}`);
+          else if (
+            nodeId &&
+            (path === "/capabilities" || path.startsWith("/capabilities/"))
+          )
+            navigate(path + "?node=" + encodeURIComponent(nodeId));
+          else navigate(path);
         },
         signal: owner.signal,
         payload,
@@ -262,6 +291,8 @@ export function SlotMount({
     exportName,
     id,
     mode,
+    nodeId,
+    remoteBase,
     navigate,
     notify,
     onInvoke,

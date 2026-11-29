@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { Invocation, JsonObject, Result, Risk } from "./contracts.js";
 import type { Scope } from "./registry.js";
 import { ScopedKvStore } from "./kernel/kv.js";
+import { NodeStore } from "./nodes/store.js";
 
 export type Status =
   | "pending_approval"
@@ -30,6 +31,8 @@ export interface Identity extends Scope {
 
 export interface Run {
   package_revision?: string;
+  node_id?: string;
+  node_name?: string;
   run_id: string;
   action: string;
   tool_id: string;
@@ -59,6 +62,7 @@ const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
 export class Store {
+  readonly nodes: NodeStore;
   private readonly db: DatabaseSync;
   private readonly lock: DatabaseSync;
   private readonly key: Buffer;
@@ -114,13 +118,15 @@ export class Store {
         CREATE TABLE tokens (hash TEXT PRIMARY KEY, identity_json TEXT NOT NULL);
         PRAGMA user_version = 1;
         COMMIT;`);
-      else if (version !== 1 && version !== 2)
+      else if (version !== 1 && version !== 2 && version !== 3)
         throw new Error("Unsupported database version");
-      if (version !== 2)
+      if (version === 0 || version === 1)
         this.db.exec(`BEGIN IMMEDIATE;
         CREATE TABLE plugin_kv (plugin_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (plugin_id, key));
         PRAGMA user_version = 2;
         COMMIT;`);
+      if (version !== 3) NodeStore.migrate(this.db);
+      this.nodes = new NodeStore(this.db);
 
       this.transaction(() => {
         this.db.exec("DELETE FROM tokens");
@@ -226,6 +232,7 @@ export class Store {
       tool?: string;
       action?: string;
       status?: Status;
+      node_id?: string;
       limit: number;
       offset: number;
     },
@@ -237,11 +244,13 @@ export class Store {
         AND (? IS NULL OR tool_id = ?)
         AND (? IS NULL OR json_extract(public_json, '$.action') = ?)
         AND (? IS NULL OR status = ?)
+        AND (? IS NULL OR coalesce(json_extract(public_json, '$.node_id'), 'local') = ?)
       ORDER BY created_at DESC, run_id DESC LIMIT ? OFFSET ?`;
     const {
       tool = null,
       action = null,
       status = null,
+      node_id = null,
       limit,
       offset,
     } = filters;
@@ -256,6 +265,8 @@ export class Store {
         action,
         status,
         status,
+        node_id,
+        node_id,
         limit,
         offset,
       )

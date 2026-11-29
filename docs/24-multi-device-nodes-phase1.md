@@ -61,6 +61,7 @@ CREATE TABLE nodes (
 ### 管理员 REST API（全部要求 `human_admin` 鉴权）
 - `GET /api/v1/nodes`：返回所有节点（`local` + 远程未吊销节点），含 `id`、`name`、`kind`（`"local" | "remote"`）、`status`（`"online" | "offline"`）、`tags`、`latencyMs`、`os`、`arch`、`hostname`、`version`、`pluginCount`、`actionCount`、`createdAt`、`lastSeenAt`；
 - `POST /api/v1/nodes`：创建远程节点 `{ id, name, tags? }` → 返回 `201 { node, token }`（含仅显示一次的 `token`）；
+- `PATCH /api/v1/nodes/:id`：更新已登记设备的名称或标签，保留现有令牌与连接；
 - `POST /api/v1/nodes/:id/rotate-token`：轮换令牌，立即踢断旧 WS 连接，返回 `{ node, token }`；
 - `DELETE /api/v1/nodes/:id`：吊销并删除节点（拒绝 `local`），立即踢断连接、终止该节点进行中任务并清理其远程能力索引；
 - `GET /api/v1/nodes/:id/ui/manifest`：返回指定节点的 `UiManifest`（`local` 返回本机，远程返回该节点最近上报的脱敏 `ui_manifest`；离线返回 `503 node_offline`）。
@@ -80,7 +81,7 @@ CREATE TABLE nodes (
    - 边缘节点断线后按指数退避（`1s → 2s → 4s → ... → 30s` + 随机抖动）自动重连；
    - 远程节点从 `online → offline`（经简短防抖确认，如默认 `5s` 内未重连）时，中心事件总线发射标准内核事件 **`core.node.offline`**（`{ node_id, name, reason }`），重连上线时发射 **`core.node.online`**（`{ node_id, name }`）；若已安装 `notify` 服务，可由 `notification-center` 订阅或由微内核广播供通知中心告警。
 
-### 3.2 多路复用帧格式（UTF-8 JSON，单帧上限 `16 MB`，适配 ≤ `12 MB` 插件响应 Base64）
+### 3.2 多路复用帧格式（UTF-8 JSON，传输上限为 16 MiB 加 32 KiB JSON 封装空间，适配 12 MiB 插件响应）
 
 | 方向 | `type` | 关键载荷 | 说明 |
 |---|---|---|---|
@@ -90,6 +91,7 @@ CREATE TABLE nodes (
 | Node → Hub | `action.log` | `{ run_id, stream, message }` | 实时流式回传脱敏日志，接入中心 `runs` 日志文件与 SSE 流 |
 | Node → Hub | `action.result` | `{ req_id, run_id, status, result }` | 动作终态回执（`succeeded` / `failed` / `timed_out`） |
 | Hub → Node | `action.cancel` | `{ run_id }` | 中心超时或关闭时通知节点中止子任务 |
+| Hub → Node | `http.cancel` | `{ req_id }` | 浏览器断开或超时后取消边缘请求 |
 | Hub → Node | `http.proxy` | `{ req_id, kind: "api" \| "ui", plugin_id, method, path, query, headers, body_base64? }` | 透传远程插件 API 或静态 UI 模块请求 |
 | Node → Hub | `http.response` | `{ req_id, status, headers, body_base64 }` | 返回响应状态、白名单安全头与响应体 |
 
@@ -133,7 +135,7 @@ CREATE TABLE nodes (
 
 - 新增 CLI 子命令：`nas-hub node` / `loom node`：
   - 支持参数与环境变量（优先环境变量防 `ps` 泄露令牌）：
-    - `--hub <ws(s)|http(s)://...>` / `LOOM_HUB_URL`（自动将 `http://` → `ws://`、`https://` → `wss://` 并拼接 `/api/v1/nodes/connect`）；
+    - `--hub <ws(s)|http(s)://...>` / `LOOM_HUB_URL`（自动将 `http://` → `ws://`、`https://` → `wss://` 并拼接 `/api/v1/nodes/connect`；明文 WS 仅支持回环地址）；
     - `--token <loom_node_...>` / `LOOM_NODE_TOKEN`（或 `--token-file` / `LOOM_NODE_TOKEN_FILE`，文件权限检查 `0o600`）；
     - `--data-dir <dir>` / `LOOM_DATA_DIR`、`--profile <file>` / `LOOM_PROFILE_FILE`、`--tools-dir <dir>` / `LOOM_TOOLS_DIR`；
 - 边缘节点内部启动一个轻量的本地运行时（复用 `Store` + `Kernel` + `Registry`），**不监听公网 HTTP 端口**（仅在需要 `createMcpBridge` 等本机能力时按需提供进程内/回环支持），收到 `action.invoke` 与 `http.proxy` 帧时在本地隔离执行并通过 WSS 写回脱敏结果；

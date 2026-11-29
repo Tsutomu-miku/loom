@@ -115,6 +115,8 @@ export interface ActionSummary {
   risk: Risk;
 }
 export interface Tool {
+  node_id?: string;
+  node_name?: string;
   id: string;
   name: string;
   version?: string;
@@ -139,6 +141,8 @@ export interface Schema extends Json {
   "x-secret"?: boolean;
 }
 export interface Contract extends ActionSummary {
+  node_id?: string;
+  node_name?: string;
   tool_id: string;
   version: string;
   status: Tool["status"];
@@ -158,6 +162,8 @@ export interface LogEntry {
   message: string;
 }
 export interface Run {
+  node_id?: string;
+  node_name?: string;
   run_id: string;
   tool_id: string;
   action: string;
@@ -181,6 +187,23 @@ export interface Session {
   token: string;
   mode: "mock" | "live";
 }
+export interface Device {
+  id: string;
+  name: string;
+  kind: "local" | "remote";
+  status: "online" | "offline";
+  tags: string[];
+  latencyMs: number | null;
+  os: string | null;
+  arch: string | null;
+  hostname: string | null;
+  version: string | null;
+  pluginCount: number;
+  actionCount: number;
+  createdAt: string | null;
+  lastSeenAt: string | null;
+}
+export type ProvisionedDevice = { node: Device; token: string };
 export const isActive = (status: RunStatus) =>
   status === "queued" || status === "running" || status === "pending_approval";
 
@@ -264,6 +287,7 @@ export function createApi(token: string, onExpired?: () => void) {
     path: string,
     options?: PluginRequest,
     signal?: AbortSignal,
+    nodeId?: string,
   ) {
     const base = `/api/v1/p/${pathId(id)}/`;
     const url = new URL(
@@ -272,7 +296,14 @@ export function createApi(token: string, onExpired?: () => void) {
     );
     if (url.origin !== location.origin || !url.pathname.startsWith(base))
       throw new Error("插件请求超出自身路由");
-    return request(url.pathname + url.search, { ...options, signal });
+    const pathPrefix =
+      nodeId && nodeId !== "local"
+        ? `/api/v1/nodes/${pathId(nodeId)}`
+        : "/api/v1";
+    return request(
+      pathPrefix + url.pathname.slice("/api/v1".length) + url.search,
+      { ...options, signal },
+    );
   }
 
   return {
@@ -291,6 +322,20 @@ export function createApi(token: string, onExpired?: () => void) {
       json<Tool[]>("/api/v1/catalog", { query, signal }),
     manifest: (signal?: AbortSignal) =>
       json<UiManifest>("/api/v1/ui/manifest", { signal }),
+    nodes: (signal?: AbortSignal) =>
+      json<Device[]>("/api/v1/nodes", { signal }),
+    nodeManifest: (id: string, signal?: AbortSignal) =>
+      json<UiManifest>(`/api/v1/nodes/${pathId(id)}/ui/manifest`, { signal }),
+    createNode: (body: { id: string; name: string; tags: string[] }) =>
+      json<ProvisionedDevice>("/api/v1/nodes", { body }),
+    rotateNode: (id: string) =>
+      json<ProvisionedDevice>(`/api/v1/nodes/${pathId(id)}/rotate-token`, {
+        body: {},
+      }),
+    removeNode: (id: string) =>
+      json<{ removed: boolean }>(`/api/v1/nodes/${pathId(id)}`, {
+        method: "DELETE",
+      }),
     packs: (signal?: AbortSignal) => json<Pack[]>("/api/v1/packs", { signal }),
     installPack: (source: string, ref: string, source_type: "git" | "local") =>
       json<{ id: string }>("/api/v1/packs/install", {
@@ -337,20 +382,25 @@ export function createApi(token: string, onExpired?: () => void) {
       path: string,
       options?: PluginRequest,
       signal?: AbortSignal,
+      nodeId?: string,
     ) {
-      const response = await pluginResponse(id, path, options, signal);
+      const response = await pluginResponse(id, path, options, signal, nodeId);
       return response.status === 204
         ? undefined
         : (response.json() as Promise<unknown>);
     },
-    contract: (fqn: string, signal?: AbortSignal) =>
-      json<Contract>(`/api/v1/actions/${pathId(fqn)}`, { signal }),
+    contract: (fqn: string, signal?: AbortSignal, node_id?: string) =>
+      json<Contract>(`/api/v1/actions/${pathId(fqn)}`, {
+        signal,
+        query: { node_id },
+      }),
     invoke: (
       fqn: string,
       input: Json,
       dry_run: boolean,
       reason?: string,
       confirmed?: boolean,
+      node_id?: string,
     ) =>
       json<Run>(`/api/v1/actions/${pathId(fqn)}/invoke`, {
         body: {
@@ -358,6 +408,7 @@ export function createApi(token: string, onExpired?: () => void) {
           dry_run,
           ...(reason && { reason }),
           ...(confirmed && { confirmed }),
+          ...(node_id && { node_id }),
         },
       }),
     runs: (query?: Query, signal?: AbortSignal) =>

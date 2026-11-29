@@ -15,6 +15,7 @@ nas-hub runs list [--tool <tool_id>] [--action <tool.action>] [--status <status>
 nas-hub validate <manifest.yaml>
 nas-hub approve <run_id> | reject <run_id> | reload
 nas-hub mcp
+nas-hub node --hub <https://hub> --token-file <file> [--data-dir <dir>] [--profile <file>]
 
 Set NASHUB_TOKEN and optionally NASHUB_API_URL. Add --json for compact JSON output.`;
 
@@ -42,11 +43,28 @@ try {
       status: { type: "string" },
       limit: { type: "string" },
       offset: { type: "string" },
+      "node-id": { type: "string" },
+      hub: { type: "string" },
+      token: { type: "string" },
+      "token-file": { type: "string" },
+      "data-dir": { type: "string" },
+      profile: { type: "string" },
+      "tools-dir": { type: "string" },
     },
   });
   if (values.help || !positionals.length) {
     if (values.json) console.log(JSON.stringify({ usage: help }));
     else console.log(help);
+  } else if (positionals[0] === "node") {
+    const { runNode } = await import("./nodes/agent.js");
+    await runNode({
+      hub: values.hub,
+      token: values.token,
+      tokenFile: values["token-file"],
+      data: values["data-dir"],
+      profile: values.profile,
+      tools: values["tools-dir"],
+    });
   } else {
     const client = new Client();
     const [command, arg, runId] = positionals;
@@ -63,6 +81,7 @@ try {
       case "catalog":
         output = await call("catalog_list", {
           tag: values.tag,
+          node_id: values["node-id"],
           kind: values.kind,
           keyword: values.query,
           enabled:
@@ -76,7 +95,10 @@ try {
         });
         break;
       case "describe":
-        output = await call("describe_action", { fqn: arg });
+        output = await call("describe_action", {
+          fqn: arg,
+          node_id: values["node-id"],
+        });
         break;
       case "run": {
         let input: unknown;
@@ -87,6 +109,7 @@ try {
         }
         output = await call("invoke_action", {
           fqn: arg,
+          node_id: values["node-id"],
           input,
           dry_run: values["dry-run"],
           confirmed: values.yes,
@@ -108,6 +131,7 @@ try {
             action: values.action,
             status: values.status,
             offset: number(values.offset),
+            node_id: values["node-id"],
             limit: number(values.limit),
           });
         else throw new Error("Use runs get or runs list");

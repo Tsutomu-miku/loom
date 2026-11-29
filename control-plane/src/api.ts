@@ -25,7 +25,7 @@ const queryNumber = (schema: z.ZodType<number, number>) =>
 const index = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const runParams = getSchema.pick({ run_id: true });
 
-export function createServer(config: Config) {
+export function createServer(config: Config, { edge = false } = {}) {
   const app = Fastify({
     logger: false,
     bodyLimit: 512 * 1024,
@@ -39,6 +39,7 @@ export function createServer(config: Config) {
       return undefined;
     return `http://${ipv6 ? "[::1]" : "127.0.0.1"}:${address.port}`;
   });
+  if (!edge) hub.nodes.listen(app.server);
   const identity = (request: FastifyRequest, admin = false) => {
     const token = /^Bearer ([!-~]{24,512})$/i.exec(
       request.headers.authorization ?? "",
@@ -63,9 +64,11 @@ export function createServer(config: Config) {
       });
     }
     if (error instanceof HubError)
-      return reply
-        .code(error.statusCode)
-        .send({ error: error.message, details: error.details });
+      return reply.code(error.statusCode).send({
+        error: error.message,
+        details: error.details,
+        nodes: error.nodes,
+      });
     const status =
       typeof error === "object" &&
       error !== null &&
@@ -102,7 +105,7 @@ export function createServer(config: Config) {
       return reply.code(404).send({ error: "Route not found" });
     });
   }
-  registerPluginHttp(app, hub, identity);
+  registerPluginHttp(app, hub, identity, edge);
   app.addHook("onReady", () => hub.initialize());
   app.get("/health", () => ({ ok: true }));
   app.get("/api/v1/catalog", (request, reply) => {
@@ -117,11 +120,15 @@ export function createServer(config: Config) {
     );
   });
   app.get("/api/v1/actions/:fqn", (request) =>
-    hub.describe(identity(request), describeSchema.parse(request.params).fqn),
+    hub.describe(
+      identity(request),
+      describeSchema.pick({ fqn: true }).parse(request.params).fqn,
+      describeSchema.pick({ node_id: true }).parse(request.query).node_id,
+    ),
   );
   app.post("/api/v1/actions/:fqn/invoke", (request, reply) => {
     const actor = identity(request);
-    const { fqn } = describeSchema.parse(request.params);
+    const { fqn } = describeSchema.pick({ fqn: true }).parse(request.params);
     const body = invokeSchema.omit({ fqn: true }).parse(request.body ?? {});
     return reply.code(202).send(hub.invoke(actor, { fqn, ...body }));
   });
@@ -216,5 +223,5 @@ export function createServer(config: Config) {
   });
   app.addHook("preClose", async () => hub.stop());
   app.addHook("onClose", async () => hub.close());
-  return app;
+  return Object.assign(app, { hub });
 }

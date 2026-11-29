@@ -5,6 +5,7 @@ const views = [
   ["runs", "运行记录", "History"],
   ["approvals", "审批队列", "ShieldCheck"],
   ["plugins", "插件管理", "Puzzle"],
+  ["nodes", "设备管理", "Server"],
 ] as const;
 
 export const workbenchSlots: UiSlot[] = views.flatMap(
