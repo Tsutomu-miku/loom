@@ -86,6 +86,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`docs/16-channels-and-notification-center.md`](docs/16-channels-and-notification-center.md) | 通信渠道双向契约（`channels`）与通知中心（`notification-center`）解耦架构规范 |
 | [`docs/17-memory-channels-and-loom-bot.md`](docs/17-memory-channels-and-loom-bot.md) | 插件底层透明（受控 MCP 桥接）、独立长期记忆（`memory`）、统一渠道（`channels`）、`task-board` Actions 与 `loom-bot` 规范 |
 | [`docs/18-ai-engines-wechat-and-ui-polish.md`](docs/18-ai-engines-wechat-and-ui-polish.md) | AI 执行引擎抽象（`engines` / `ai-engines`）、微信双向收发闭环、全面去硬编码与 UI 美学升级规范 |
+| [`docs/19-nas-dashboard-and-summary-registry.md`](docs/19-nas-dashboard-and-summary-registry.md) | NAS 看板插件（`nas-dashboard`）与插件只读态势摘要注册表（`summaries`）规范 |
 | [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event` / `plugin` / `pack` / `profile`）与示例清单 |
 
 ---
