@@ -89,6 +89,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`docs/19-nas-dashboard-and-summary-registry.md`](docs/19-nas-dashboard-and-summary-registry.md) | NAS 看板插件（`nas-dashboard`）与插件只读态势摘要注册表（`summaries`）规范 |
 | [`docs/21-external-connectors-plugin.md`](docs/21-external-connectors-plugin.md) | 外部工具统一连接器插件（`connectors`：qBittorrent / Jellyfin / Mihomo / MoviePilot + 通用声明式 HTTP）规范 |
 | [`docs/22-capability-transparency-and-connectors-v2.md`](docs/22-capability-transparency-and-connectors-v2.md) | 全平台能力透明化（宿主能力工作台 + `skills`）与连接器 v2 范式重构（受控全量只读透传 + 写白名单）规范 |
+| [`docs/23-connectors-managed-writes.md`](docs/23-connectors-managed-writes.md) | 连接器受控通用写通道（`connectors.mutate`）、三档写权限与 MoviePilot/`PiAgentBridge` 写指南规范 |
 | [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event` / `plugin` / `pack` / `profile`）与示例清单 |
 
 ---
