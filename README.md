@@ -90,6 +90,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`docs/20-nas-dashboard-v2-pro-and-disks.md`](docs/20-nas-dashboard-v2-pro-and-disks.md) | NAS 看板 v2 专业重构规范（物理磁盘、RAID 阵列拓扑、逐盘实时 I/O、多段内存与交互式趋势图表） |
 | [`docs/21-external-connectors-plugin.md`](docs/21-external-connectors-plugin.md) | 外部工具统一连接器插件（`connectors`：qBittorrent / Jellyfin / Mihomo / MoviePilot + 通用声明式 HTTP）规范 |
 | [`docs/22-capability-transparency-and-connectors-v2.md`](docs/22-capability-transparency-and-connectors-v2.md) | 全平台能力透明化（宿主能力工作台 + `skills`）与连接器 v2 范式重构（受控全量只读透传 + 写白名单）规范 |
+| [`docs/23-connectors-managed-writes.md`](docs/23-connectors-managed-writes.md) | 连接器受控通用写通道（`connectors.mutate`）、三档写权限与 MoviePilot/`PiAgentBridge` 写指南规范 |
 | [`docs/24-multi-device-nodes-phase1.md`](docs/24-multi-device-nodes-phase1.md) | Loom 多设备节点底座（Phase 1：`NodeRegistry`、反向 WSS 隧道、`loom node`、跨节点路由与插件透明透传）规范 |
 | [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event` / `plugin` / `pack` / `profile`）与示例清单 |
 
