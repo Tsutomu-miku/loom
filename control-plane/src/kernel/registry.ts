@@ -122,10 +122,7 @@ export class ContributionRegistry {
       registerEngine: (engine) => this.engines.register(record, engine),
       registerChannel: (channel) => this.channels.register(record, channel),
       summaries: this.summaries.forOwner(record),
-      registerSummary: (summary) => {
-        register();
-        return this.summaries.register(record, summary);
-      },
+      registerSummary: (summary) => this.summaries.register(record, summary),
       registerAction: ({ handler, ...definition }) => {
         register();
         if (

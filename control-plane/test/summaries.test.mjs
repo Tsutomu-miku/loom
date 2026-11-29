@@ -61,10 +61,6 @@ test("summaries isolate slow and broken contributors and sanitise cards", async 
     /Invalid/,
   );
   author.seal();
-  assert.throws(
-    () => author.ctx.registerSummary({ id: "late", collect() {} }),
-    /during apply/,
-  );
   const [card, extra] = await dash.ctx.summaries.collect({
     locale: "en",
     timeoutMs: 15,
@@ -83,6 +79,33 @@ test("summaries isolate slow and broken contributors and sanitise cards", async 
   unregister();
   await registry.dispose("contributor");
   assert.deepEqual(await dash.ctx.summaries.collect(), []);
+});
+
+test("plugins can register and withdraw runtime summaries until disposal", async () => {
+  const registry = new ContributionRegistry();
+  const contributor = plugin(registry, "connector");
+  const dash = plugin(registry, "dashboard");
+  contributor.seal();
+  const collect = async () => ({
+    title: "Mihomo",
+    status: "ok",
+    metrics: [],
+    updatedAt: new Date().toISOString(),
+  });
+  const unregister = contributor.ctx.registerSummary({
+    id: "service",
+    collect,
+  });
+  assert.equal((await dash.ctx.summaries.collect())[0].title, "Mihomo");
+  unregister();
+  assert.deepEqual(await dash.ctx.summaries.collect(), []);
+  contributor.ctx.registerSummary({ id: "service", collect });
+  await registry.dispose("connector");
+  assert.deepEqual(await dash.ctx.summaries.collect(), []);
+  assert.throws(
+    () => contributor.ctx.registerSummary({ id: "late", collect }),
+    /Invalid summary/,
+  );
 });
 
 test("summary collection is parallel and in-flight disposal aborts the contribution", async () => {
