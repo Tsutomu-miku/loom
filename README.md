@@ -87,6 +87,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`docs/17-memory-channels-and-loom-bot.md`](docs/17-memory-channels-and-loom-bot.md) | 插件底层透明（受控 MCP 桥接）、独立长期记忆（`memory`）、统一渠道（`channels`）、`task-board` Actions 与 `loom-bot` 规范 |
 | [`docs/18-ai-engines-wechat-and-ui-polish.md`](docs/18-ai-engines-wechat-and-ui-polish.md) | AI 执行引擎抽象（`engines` / `ai-engines`）、微信双向收发闭环、全面去硬编码与 UI 美学升级规范 |
 | [`docs/19-nas-dashboard-and-summary-registry.md`](docs/19-nas-dashboard-and-summary-registry.md) | NAS 看板插件（`nas-dashboard`）与插件只读态势摘要注册表（`summaries`）规范 |
+| [`docs/20-nas-dashboard-v2-pro-and-disks.md`](docs/20-nas-dashboard-v2-pro-and-disks.md) | NAS 看板 v2 专业重构规范（物理磁盘、RAID 阵列拓扑、逐盘实时 I/O、多段内存与交互式趋势图表） |
 | [`docs/21-external-connectors-plugin.md`](docs/21-external-connectors-plugin.md) | 外部工具统一连接器插件（`connectors`：qBittorrent / Jellyfin / Mihomo / MoviePilot + 通用声明式 HTTP）规范 |
 | [`docs/22-capability-transparency-and-connectors-v2.md`](docs/22-capability-transparency-and-connectors-v2.md) | 全平台能力透明化（宿主能力工作台 + `skills`）与连接器 v2 范式重构（受控全量只读透传 + 写白名单）规范 |
 | [`docs/24-multi-device-nodes-phase1.md`](docs/24-multi-device-nodes-phase1.md) | Loom 多设备节点底座（Phase 1：`NodeRegistry`、反向 WSS 隧道、`loom node`、跨节点路由与插件透明透传）规范 |
