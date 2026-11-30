@@ -68,6 +68,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`plans/codex-loom-board-notifier-kickoff.md`](plans/codex-loom-board-notifier-kickoff.md) | Codex Loom 品牌升级、`dsh-task-board` 双宿主复用与统一通知插件实施手册 |
 | [`plans/codex-ui-system-and-qr-fix-kickoff.md`](plans/codex-ui-system-and-qr-fix-kickoff.md) | Codex Loom UI 设计系统落地、全插件样式统一与微信二维码闭环修复手册 |
 | [`plans/codex-channels-and-notification-center-kickoff.md`](plans/codex-channels-and-notification-center-kickoff.md) | Codex 通信渠道（Channels）与通知中心（Notification Center）解耦重构实施手册 |
+| [`plans/codex-unified-center-and-multi-daemon-kickoff.md`](plans/codex-unified-center-and-multi-daemon-kickoff.md) | Codex 单中心多 Daemon 扁平化与 QNAP 主脑 + 腾讯云反向网关拓扑反转实施手册 |
 | [`docs/01-vision-and-requirements.md`](docs/01-vision-and-requirements.md) | 完整需求梳理、能力分层、非目标边界与优先级矩阵 |
 | [`docs/02-architecture.md`](docs/02-architecture.md) | 总体架构图、核心模块划分、技术栈决策（ADR）与数据流 |
 | [`docs/03-capability-contract.md`](docs/03-capability-contract.md) | 「万物皆可托管」核心协议：Manifest、3 种工具形态、Action Schema、风险分级与生命周期 |
@@ -92,6 +93,7 @@ pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
 | [`docs/22-capability-transparency-and-connectors-v2.md`](docs/22-capability-transparency-and-connectors-v2.md) | 全平台能力透明化（宿主能力工作台 + `skills`）与连接器 v2 范式重构（受控全量只读透传 + 写白名单）规范 |
 | [`docs/23-connectors-managed-writes.md`](docs/23-connectors-managed-writes.md) | 连接器受控通用写通道（`connectors.mutate`）、三档写权限与 MoviePilot/`PiAgentBridge` 写指南规范 |
 | [`docs/24-multi-device-nodes-phase1.md`](docs/24-multi-device-nodes-phase1.md) | Loom 多设备节点底座（Phase 1：`NodeRegistry`、反向 WSS 隧道、`loom node`、跨节点路由与插件透明透传）规范 |
+| [`docs/25-unified-center-and-multi-daemon.md`](docs/25-unified-center-and-multi-daemon.md) | Loom 单中心多 Daemon 架构统一与拓扑反转规范（Phase 2：QNAP 唯一主脑、受限加密反向隧道、统一单侧边栏、中心插件编排与跨设备 `engines`/`summaries` 打平） |
 | [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event` / `plugin` / `pack` / `profile`）与示例清单 |
 
 ---

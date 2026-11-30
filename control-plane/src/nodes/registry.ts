@@ -9,6 +9,11 @@ import type { Action, Invocation, JsonObject } from "../contracts.js";
 import type { CatalogFilters, Scope } from "../registry.js";
 import type { Redactor } from "../secrets.js";
 import type { NodeRecord, NodeStore } from "./store.js";
+import { manageResult } from "./management.js";
+import type { manageFields } from "./management.js";
+import type { z } from "zod";
+import { busResult, mcpHttp, permittedMcpPath } from "./buses.js";
+import type { McpRelay } from "./buses.js";
 import {
   actionLog,
   actionResult,
@@ -38,10 +43,15 @@ function redactSnapshot(value: unknown, redact: Redactor): unknown {
   );
 }
 type Pending = {
-  type: "action.result" | "http.response";
+  type:
+    | "action.result"
+    | "http.response"
+    | "plugin.manage.result"
+    | z.infer<typeof busResult>["type"];
   runId?: string;
   resolve: Resolve;
   onLog?: (stream: "stdout" | "stderr", text: string) => void;
+  mcp?: { relay: McpRelay; signal: AbortSignal };
 };
 const disconnected = () => new HubError(503, "node_disconnected");
 export const localNode = {
@@ -67,6 +77,7 @@ export class NodeLink {
   latencyMs: number | null = null;
   lastPong = Date.now();
   private pingAt?: number;
+  private mcpInFlight = 0;
 
   constructor(readonly socket: WebSocket) {}
 
@@ -102,24 +113,90 @@ export class NodeLink {
   }
 
   receive(frame: JsonObject) {
-    if (frame.type === "action.log") {
+    if (frame.type === "hub.mcp_http") {
+      const request = mcpHttp.parse(frame);
+      void this.proxyMcp(request, this.pending.get(request.engine_req_id)?.mcp);
+    } else if (frame.type === "action.log") {
       const log = actionLog.parse(frame);
       this.actions.get(log.run_id)?.onLog?.(log.stream, log.message);
     } else if (
       frame.type === "action.result" ||
-      frame.type === "http.response"
+      frame.type === "http.response" ||
+      frame.type === "plugin.manage.result"
     ) {
       const parsed =
         frame.type === "action.result"
           ? actionResult.parse(frame)
-          : httpResponse.parse(frame);
+          : frame.type === "http.response"
+            ? httpResponse.parse(frame)
+            : manageResult.parse(frame);
       const wait = this.pending.get(parsed.req_id);
       if (
         wait?.type === parsed.type &&
         (!("run_id" in parsed) || wait.runId === parsed.run_id)
       )
         wait.resolve(parsed);
-    } else throw Error("Unexpected node response");
+    } else {
+      const parsed = busResult.parse(frame);
+      const wait = this.pending.get(parsed.req_id);
+      if (wait?.type === parsed.type) wait.resolve(parsed);
+    }
+  }
+
+  private async proxyMcp(
+    request: z.infer<typeof mcpHttp>,
+    scope: Pending["mcp"],
+  ) {
+    let response: { status: number; data: unknown } = {
+      status: 403,
+      data: { error: "node_mcp_scope_required" },
+    };
+    if (
+      scope &&
+      !scope.signal.aborted &&
+      permittedMcpPath(request.method, request.path) &&
+      this.mcpInFlight < 64
+    ) {
+      this.mcpInFlight++;
+      try {
+        response = await scope.relay(request, scope.signal);
+      } catch {
+        response = { status: 502, data: { error: "node_mcp_relay_failed" } };
+      } finally {
+        this.mcpInFlight--;
+      }
+    }
+    try {
+      this.send({
+        type: "hub.mcp_http.result",
+        req_id: request.req_id,
+        ...response,
+      });
+    } catch {
+      /* The socket may close while the local request is in flight. */
+    }
+  }
+
+  callBus(
+    type: "engine.list_models" | "engine.run" | "summary.collect",
+    fields: JsonObject,
+    timeout: number,
+    signal?: AbortSignal,
+    relay?: McpRelay,
+  ) {
+    return this.request(
+      `${type}.result`,
+      { type, ...fields },
+      timeout,
+      signal ?? new AbortController().signal,
+      undefined,
+      undefined,
+      relay,
+    ).then((value) => {
+      const response = busResult.parse(value);
+      if (response.error) throw new Error(response.error);
+      return response.data;
+    });
   }
 
   invoke(
@@ -160,6 +237,19 @@ export class NodeLink {
     );
   }
 
+  managePlugins(frame: z.infer<typeof manageFields>, signal: AbortSignal) {
+    const slow =
+      frame.path.startsWith("sources/") ||
+      frame.path.endsWith("/update") ||
+      frame.path === "packs/install";
+    return this.request(
+      "plugin.manage.result",
+      { type: "plugin.manage", ...frame },
+      slow ? 180000 : 30000,
+      signal,
+    ).then((value) => manageResult.parse(value));
+  }
+
   private request(
     type: Pending["type"],
     frame: JsonObject,
@@ -167,6 +257,7 @@ export class NodeLink {
     caller: AbortSignal,
     runId?: string,
     onLog?: Pending["onLog"],
+    relay?: McpRelay,
   ): Promise<JsonObject> {
     if (this.closed.signal.aborted) return Promise.reject(disconnected());
     if (this.pending.size >= 64)
@@ -178,7 +269,9 @@ export class NodeLink {
     ]);
     const id = randomUUID();
     return new Promise((resolve, reject) => {
+      const mcpLifetime = relay && new AbortController();
       const remove = () => {
+        mcpLifetime?.abort();
         this.pending.delete(id);
         if (runId) this.actions.delete(runId);
         signal.removeEventListener("abort", abort);
@@ -190,7 +283,16 @@ export class NodeLink {
             this.send(
               runId
                 ? { type: "action.cancel", run_id: runId }
-                : { type: "http.cancel", req_id: id },
+                : {
+                    type:
+                      type === "plugin.manage.result"
+                        ? "plugin.manage.cancel"
+                        : type.startsWith("engine.") ||
+                            type.startsWith("summary.")
+                          ? "bus.cancel"
+                          : "http.cancel",
+                    req_id: id,
+                  },
             );
           } catch {
             /* The socket can close between the abort and cancel. */
@@ -207,6 +309,8 @@ export class NodeLink {
         type,
         runId,
         onLog,
+        ...(relay &&
+          mcpLifetime && { mcp: { relay, signal: mcpLifetime.signal } }),
         resolve: (payload: JsonObject) => {
           remove();
           resolve(payload);
@@ -391,6 +495,15 @@ export class NodeRegistry {
       },
       ...this.store.list().map((node) => this.view(node)),
     ];
+  }
+
+  online() {
+    return this.store.list().flatMap((node) => {
+      const link = this.sockets.get(node.id);
+      return link?.snapshot && !link.closed.signal.aborted
+        ? [{ node, link, snapshot: link.snapshot }]
+        : [];
+    });
   }
 
   create(id: string, name: string, tags: string[]) {

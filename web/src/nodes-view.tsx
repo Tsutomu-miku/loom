@@ -11,23 +11,29 @@ export function NodeSelect({
   value,
   onChange,
   all = false,
+  target = false,
 }: {
   nodes: Device[];
   value: string;
   onChange(value: string): void;
   all?: boolean;
+  target?: boolean;
 }) {
   const { t } = useLocale();
   return (
     <select
       className="lm-select node-select"
-      aria-label={t(all ? "按设备筛选" : "切换设备")}
+      aria-label={t(target ? "目标设备" : all ? "按设备筛选" : "切换设备")}
       value={value}
       onChange={(event) => onChange(event.target.value)}
     >
       {all && <option value="">{t("全部设备")}</option>}
       {nodes.map((node) => (
-        <option key={node.id} value={node.id}>
+        <option
+          key={node.id}
+          value={node.id}
+          disabled={target && node.status === "offline"}
+        >
           {node.kind === "local" ? t("本机") : node.name}
           {node.status === "offline" ? ` · ${t("离线")}` : ""}
         </option>
@@ -43,11 +49,13 @@ export function Devices({
   nodes,
   refresh,
   view,
+  capabilities,
 }: {
   api: Api;
   nodes: Device[];
   refresh(): Promise<void>;
   view(id: string): void;
+  capabilities(id: string): void;
 }) {
   const { t, locale } = useLocale();
   const [change, setChange] = useState<Change>();
@@ -195,7 +203,14 @@ export function Devices({
                         onClick={() => view(node.id)}
                         disabled={node.status !== "online"}
                       >
-                        {t("切换查看")}
+                        {t("管理插件")}
+                      </button>
+                      <button
+                        className="lm-btn lm-btn-sm"
+                        onClick={() => capabilities(node.id)}
+                        disabled={node.status !== "online"}
+                      >
+                        {t("查看能力")}
                       </button>
                       <button
                         className="lm-btn lm-btn-sm"

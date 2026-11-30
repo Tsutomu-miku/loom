@@ -3,8 +3,69 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import { createServer } from "../dist/api.js";
+
+test("the unified sidebar distinguishes identical plugins across online devices", async (context) => {
+  const web = new URL("../../web/", import.meta.url);
+  const require = createRequire(new URL("./package.json", web));
+  const { createServer: createViteServer } = await import(
+    pathToFileURL(require.resolve("vite")).href
+  );
+  const vite = await createViteServer({
+    root: fileURLToPath(web),
+    configFile: false,
+    appType: "custom",
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, hmr: false, watch: null },
+  });
+  context.after(() => vite.close());
+  const { unifiedNavigation } = await vite.ssrLoadModule(
+    "/src/workspace-navigation.ts",
+  );
+  const manifest = {
+    packs: [],
+    plugins: [
+      {
+        id: "nas-dashboard",
+        ui: {
+          mode: "module",
+          slots: [
+            {
+              slot: "page",
+              id: "nas-dashboard.page",
+              label: "NAS Dashboard",
+              route: "/p/nas-dashboard",
+              group: "NAS",
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const remotes = ["tencent", "office"].map((id) => ({
+    node_id: id,
+    node_name: id.toUpperCase(),
+    ui_manifest: manifest,
+  }));
+  const items = unifiedNavigation(
+    manifest,
+    remotes,
+    [],
+    "en",
+    (value) => value,
+  ).installed.flatMap((group) => group.items);
+  assert.deepEqual(
+    items.map(({ id, href, nodeName }) => [id, href, nodeName]),
+    [
+      ["nas-dashboard", "/p/nas-dashboard", undefined],
+      ["tencent:nas-dashboard", "/n/tencent/p/nas-dashboard", "TENCENT"],
+      ["office:nas-dashboard", "/n/office/p/nas-dashboard", "OFFICE"],
+    ],
+  );
+});
 
 test("serves the SPA and assets from one origin, preserving API and health routes", async (context) => {
   const dir = await mkdtemp(join(tmpdir(), "nas-hub-web-test-"));

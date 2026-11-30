@@ -3,6 +3,8 @@ import { checkAction, isObject } from "../contracts.js";
 import type { Action, Invocation, JsonObject } from "../contracts.js";
 import type { Kernel } from "../kernel/kernel.js";
 import type { Registry } from "../registry.js";
+import { enginesList } from "./buses.js";
+import type { EngineDescriptor } from "../kernel/types.js";
 
 export const connectPath = "/api/v1/nodes/connect";
 export const nodeId = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/);
@@ -53,6 +55,7 @@ export interface Snapshot {
   catalog: CatalogItem[];
   contracts: NodeContract[];
   ui_manifest: UiManifest;
+  engines?: EngineDescriptor[];
 }
 export const metadata = z.object({
   hostname: z.string().min(1).max(200),
@@ -159,6 +162,7 @@ const snapshot = z.object({
   catalog: z.array(tool).max(256),
   contracts: z.array(contract).max(2048),
   ui_manifest: manifest,
+  engines: enginesList.optional(),
 });
 
 export function readSnapshot(frame: JsonObject): Snapshot {
@@ -207,6 +211,7 @@ export function readSnapshot(frame: JsonObject): Snapshot {
       ui: row.ui,
     })),
     ui_manifest: parsed.ui_manifest as unknown as UiManifest,
+    engines: parsed.engines,
   };
 }
 

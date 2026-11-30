@@ -1,5 +1,6 @@
 import { localizePack, useLocale } from "./locale";
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import type { Api, Pack, Plugin } from "./api";
 import { errorMessage } from "./api";
 import { Tag } from "./panels";
@@ -8,17 +9,28 @@ import { SourceDialog, sourceError } from "./source-dialog";
 
 export function PluginsView({
   api,
+  deviceKey,
+  deviceSelector,
+  deviceName,
   revision,
   refresh,
   notify,
 }: {
   api: Api;
+  deviceKey: string;
+  deviceSelector?: ReactNode;
+  deviceName: string;
   revision: string;
   refresh(): Promise<void>;
   notify(message: string): void;
 }) {
   const { t, locale } = useLocale();
-  const [data, setData] = useState<{ packs: Pack[]; plugins: Plugin[] }>();
+  const [loaded, setData] = useState<{
+    api: Api;
+    packs: Pack[];
+    plugins: Plugin[];
+  }>();
+  const data = loaded?.api === api ? loaded : undefined;
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
@@ -32,7 +44,7 @@ export function PluginsView({
       api.packs(controller.signal),
       api.plugins(controller.signal),
     ])
-      .then(([packs, plugins]) => setData({ packs, plugins }))
+      .then(([packs, plugins]) => setData({ api, packs, plugins }))
       .catch((failure: unknown) => {
         if (!controller.signal.aborted) setError(errorMessage(failure));
       });
@@ -95,7 +107,10 @@ export function PluginsView({
   return (
     <div className="lm-page">
       <div className="lm-page-head">
-        <h1 className="lm-title">{t("插件管理")}</h1>
+        <div>
+          <h1 className="lm-title">{t("插件管理")}</h1>
+          {deviceSelector}
+        </div>
         <div className="lm-actions">
           <button
             type="button"
@@ -349,6 +364,9 @@ export function PluginsView({
       )}
       {adding && (
         <SourceDialog
+          key={deviceKey}
+          deviceName={deviceName}
+          deviceSelector={deviceSelector}
           api={api}
           packs={data?.packs ?? []}
           close={() => setAdding(false)}

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -71,6 +71,38 @@ async function profile(directory, include) {
       `
     import { setTimeout as delay } from "node:timers/promises";
     export function apply(ctx) {
+      ctx.registerEngine({
+        id: ctx.pluginId + "-engine", name: "Fixture engine",
+        getStatus: () => ({ status: "ready" }),
+        listModels: async () => [{ id: "fixture-model", name: "Fixture model" }],
+        async run(request) {
+          if (request.prompt === "cancel") await delay(3000, undefined, { signal: request.signal });
+          if (!request.mcpBridge) return { ok: true, text: "remote reply" };
+          const { LOOM_API_URL, LOOM_TOKEN } = request.mcpBridge.env;
+          const options = { headers: { authorization: "Bearer " + LOOM_TOKEN } };
+          const allowed = await fetch(LOOM_API_URL + "/api/v1/catalog", options);
+          const denied = await fetch(LOOM_API_URL + "/api/v1/nodes", options);
+          return { ok: true, text: [allowed.status, denied.status, /^[a-f0-9]{64}$/.test(LOOM_TOKEN)].join(":") };
+        },
+      });
+      ctx.registerSummary({
+        id: "fixture-summary",
+        collect: () => ({ title: ctx.pluginId, route: "/p/" + ctx.pluginId, status: "ok", metrics: [], updatedAt: new Date().toISOString() }),
+      });
+      ctx.registerRoute({ method: "GET", path: "/buses", async handler({ query }) {
+        const bridge = query.mcp ? ctx.createMcpBridge({ allowWrite: false, tools: ["local-demo"] }) : undefined;
+        const signal = AbortSignal.timeout(query.cancel ? 300 : 8000);
+        try {
+          return { body: {
+            engines: ctx.engines.list(),
+            summaries: await ctx.summaries.collect(),
+            models: query.engine ? await ctx.engines.listModels(query.engine) : [],
+            result: query.engine ? await ctx.engines.run(query.engine, {
+              prompt: query.cancel ? "cancel" : "ping", workdir: ctx.dataDir, signal, mcpBridge: bridge,
+            }) : undefined,
+          } };
+        } finally { bridge?.dispose(); }
+      } });
       for (const risk of ["read", "write", "confirm"]) ctx.registerAction({
         id: risk + "_demo", name: risk, description: risk, risk, timeout_seconds: 14,
         input_schema: { type: "object", properties: { hold: { type: "integer", minimum: 0 }, secret: { type: "string", "x-secret": true } }, additionalProperties: false },
@@ -321,6 +353,106 @@ test("hub and loom node share routing, approvals, log audit and bounded plugin p
       "loom node did not come online",
     );
   await online();
+  assert.equal((await send("/nodes/manifests", { token: agent })).status, 403);
+  assert.deepEqual(
+    (await api("/nodes/manifests")).map((node) => node.node_id),
+    ["edge-one"],
+  );
+  const secureTicket = await send("/nodes/manifests", {
+    headers: { "x-forwarded-proto": "https" },
+  });
+  assert.match(secureTicket.headers.get("set-cookie"), /; Secure/);
+  assert.doesNotMatch(
+    (await send("/nodes/manifests")).headers.get("set-cookie"),
+    /; Secure/,
+  );
+  const temporaryToken = "loom_mcp_" + "b".repeat(64);
+  app.hub.store.registerEphemeralToken(temporaryToken, {
+    actor: "agent:test:mcp",
+  });
+  assert.equal((await send("/catalog", { token: temporaryToken })).status, 200);
+  for (const name of ["x-forwarded-for", "forwarded"]) {
+    assert.equal(
+      (
+        await send("/catalog", {
+          token: temporaryToken,
+          headers: { [name]: "127.0.0.1" },
+        })
+      ).status,
+      401,
+    );
+  }
+  const bus = await api(
+    "/p/local-demo/buses?engine=edge-one:edge-demo-engine&mcp=1",
+  );
+  assert.ok(
+    bus.engines.some((engine) => engine.id === "edge-one:edge-demo-engine"),
+  );
+  assert.equal(bus.models[0].id, "fixture-model");
+  assert.equal(bus.result.text, "200:403:true");
+  assert.ok(
+    bus.summaries.some(
+      (card) =>
+        card.nodeId === "edge-one" && card.route === "/n/edge-one/p/edge-demo",
+    ),
+  );
+  const cancelled = await api(
+    "/p/local-demo/buses?engine=edge-one:edge-demo-engine&cancel=1",
+  );
+  assert.equal(cancelled.result.errorCode, "engine_cancelled");
+
+  const managed = join(dir, "managed-repo");
+  await profile(managed, ["managed-demo"]);
+  const managedSource = join(managed, "managed-demo");
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        managedSource,
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        ...args,
+      ],
+      { stdio: "ignore" },
+    );
+  git("init", "--quiet");
+  git("add", ".");
+  git("commit", "--quiet", "-m", "Add management fixture");
+  const manage = "/nodes/edge-one";
+  assert.equal((await send(manage + "/plugins", { token: agent })).status, 403);
+  assert.equal(
+    (await api(manage + "/sources/inspect", { body: { input: managedSource } }))
+      .items[0].id,
+    "managed-demo",
+  );
+  await api(manage + "/sources/install", { body: { input: managedSource } });
+  const showManaged = async () =>
+    (await api("/catalog?node_id=edge-one")).some(
+      (tool) => tool.id === "managed-demo",
+    );
+  assert.ok(
+    await showManaged(),
+    "Install refreshes the remote catalog before responding",
+  );
+  await api(manage + "/plugins/managed-demo/toggle", {
+    body: { enabled: false },
+  });
+  assert.equal(await showManaged(), false);
+  await api(manage + "/plugins/managed-demo/toggle", {
+    body: { enabled: true },
+  });
+  assert.ok(await showManaged());
+  const rejectedUpdate = await send(manage + "/plugins/managed-demo/update", {
+    body: {},
+  });
+  assert.equal(rejectedUpdate.status, 422);
+  assert.deepEqual((await rejectedUpdate.json()).details, ["invalid_source"]);
+  await api(manage + "/plugins/reload", { body: {} });
+  await api(manage + "/plugins/managed-demo", { method: "DELETE" });
+  assert.equal(await showManaged(), false);
   const renamed = await api("/nodes/edge-one", {
     method: "PATCH",
     body: { name: "Edge 1 renamed" },

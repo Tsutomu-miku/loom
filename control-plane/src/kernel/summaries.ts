@@ -30,6 +30,8 @@ function safeRoute(value: unknown, redact: Redactor) {
 export class SummaryRegistry {
   private readonly entries = new Map<string, Entry>();
 
+  constructor(private readonly remote?: () => Summaries | undefined) {}
+
   register(owner: Owner, summary: SummaryRegistration) {
     if (
       !owner.active ||
@@ -61,25 +63,32 @@ export class SummaryRegistry {
       if (entry.owner === owner) this.removeEntry(key, entry);
   }
 
-  forOwner(owner: Owner): Summaries {
+  forOwner(owner: Owner, includeRemote = true): Summaries {
     return {
       collect: async ({ locale = "zh", timeoutMs = 2500, signal } = {}) => {
         if (!owner.active || signal?.aborted) return [];
         const budget = Number.isFinite(timeoutMs)
           ? Math.max(1, Math.min(8000, Math.trunc(timeoutMs)))
           : 2500;
-        const cards = await Promise.all(
-          [...this.entries.values()].map((entry) =>
-            this.collectCard(
-              entry,
-              locale === "en" ? "en" : "zh",
-              budget,
-              signal,
+        const [cards, remote] = await Promise.all([
+          Promise.all(
+            [...this.entries.values()].map((entry) =>
+              this.collectCard(
+                entry,
+                locale === "en" ? "en" : "zh",
+                budget,
+                signal,
+              ),
             ),
           ),
-        );
+          includeRemote
+            ? (this.remote?.()
+                ?.collect({ locale, timeoutMs: budget, signal })
+                .catch(() => []) ?? [])
+            : [],
+        ]);
         return owner.active
-          ? cards
+          ? [...cards, ...remote]
               .filter((card) => card !== undefined)
               .sort(
                 (a, b) =>

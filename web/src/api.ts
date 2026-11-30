@@ -235,7 +235,15 @@ async function responseError(response: Response) {
   );
 }
 
-export function createApi(token: string, onExpired?: () => void) {
+export function createApi(
+  token: string,
+  onExpired?: () => void,
+  managementNode?: string,
+) {
+  const management = (path: string) =>
+    managementNode && managementNode !== "local"
+      ? "/api/v1/nodes/" + pathId(managementNode) + path
+      : "/api/v1" + path;
   async function request(
     path: string,
     options: {
@@ -324,6 +332,8 @@ export function createApi(token: string, onExpired?: () => void) {
       json<UiManifest>("/api/v1/ui/manifest", { signal }),
     nodes: (signal?: AbortSignal) =>
       json<Device[]>("/api/v1/nodes", { signal }),
+    nodeManifests: (signal?: AbortSignal) =>
+      json<DeviceManifest[]>("/api/v1/nodes/manifests", { signal }),
     nodeManifest: (id: string, signal?: AbortSignal) =>
       json<UiManifest>(`/api/v1/nodes/${pathId(id)}/ui/manifest`, { signal }),
     createNode: (body: { id: string; name: string; tags: string[] }) =>
@@ -336,46 +346,47 @@ export function createApi(token: string, onExpired?: () => void) {
       json<{ removed: boolean }>(`/api/v1/nodes/${pathId(id)}`, {
         method: "DELETE",
       }),
-    packs: (signal?: AbortSignal) => json<Pack[]>("/api/v1/packs", { signal }),
+    packs: (signal?: AbortSignal) =>
+      json<Pack[]>(management("/packs"), { signal }),
     installPack: (source: string, ref: string, source_type: "git" | "local") =>
-      json<{ id: string }>("/api/v1/packs/install", {
+      json<{ id: string }>(management("/packs/install"), {
         body: { source, ...(ref && { ref }), source_type },
       }),
     inspectSource: (input: string) =>
-      json<SourcePreview>("/api/v1/sources/inspect", { body: { input } }),
+      json<SourcePreview>(management("/sources/inspect"), { body: { input } }),
     installSource: (
       input: string,
       selected_subpaths: string[],
       expected_commit?: string,
       replace_packs?: string[],
     ) =>
-      json<{ installed: SourceItem[] }>("/api/v1/sources/install", {
+      json<{ installed: SourceItem[] }>(management("/sources/install"), {
         body: { input, selected_subpaths, expected_commit, replace_packs },
       }),
     updatePlugin: (id: string) =>
-      json<{ updated: boolean }>(`/api/v1/plugins/${pathId(id)}/update`, {
+      json<{ updated: boolean }>(management(`/plugins/${pathId(id)}/update`), {
         body: {},
       }),
     uninstallPlugin: (id: string) =>
-      json<{ removed: boolean }>(`/api/v1/plugins/${pathId(id)}`, {
+      json<{ removed: boolean }>(management(`/plugins/${pathId(id)}`), {
         method: "DELETE",
       }),
     updatePack: (id: string) =>
-      json<{ updated: boolean }>(`/api/v1/packs/${pathId(id)}/update`, {
+      json<{ updated: boolean }>(management(`/packs/${pathId(id)}/update`), {
         body: {},
       }),
     uninstallPack: (id: string) =>
-      json<{ removed: boolean }>(`/api/v1/packs/${pathId(id)}`, {
+      json<{ removed: boolean }>(management(`/packs/${pathId(id)}`), {
         method: "DELETE",
       }),
     plugins: (signal?: AbortSignal) =>
-      json<Plugin[]>("/api/v1/plugins", { signal }),
+      json<Plugin[]>(management("/plugins"), { signal }),
     toggle: (kind: "packs" | "plugins", id: string, enabled: boolean) =>
-      json<UiManifest>(`/api/v1/${kind}/${pathId(id)}/toggle`, {
+      json<UiManifest>(management(`/${kind}/${pathId(id)}/toggle`), {
         body: { enabled },
       }),
     reloadPlugins: () =>
-      json<{ reloaded: boolean }>("/api/v1/plugins/reload", { body: {} }),
+      json<{ reloaded: boolean }>(management("/plugins/reload"), { body: {} }),
     pluginResponse,
     async pluginFetch(
       id: string,
@@ -477,3 +488,9 @@ export function createApi(token: string, onExpired?: () => void) {
 export type Api = ReturnType<typeof createApi>;
 export const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "请求失败";
+
+export interface DeviceManifest {
+  node_id: string;
+  node_name: string;
+  ui_manifest: UiManifest;
+}

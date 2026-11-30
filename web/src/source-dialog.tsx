@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { ApiError, errorMessage } from "./api";
 import type { Api, Pack, SourcePreview } from "./api";
 import { DialogHeading, Modal } from "./dialogs";
@@ -32,11 +33,15 @@ export function sourceError(error: unknown, t: (value: string) => string) {
 
 export function SourceDialog({
   api,
+  deviceName,
+  deviceSelector,
   packs,
   close,
   installed,
 }: {
   api: Api;
+  deviceName: string;
+  deviceSelector?: ReactNode;
   packs: Pack[];
   close(): void;
   installed(): Promise<void>;
@@ -126,6 +131,16 @@ export function SourceDialog({
       >
         <DialogHeading title={t(label)} close={close} disabled={pending} />
         <div className="lm-dialog-body">
+          <div className="lm-actions">
+            <span className="lm-subtitle">
+              {t("目标设备")} · {deviceName}
+            </span>
+            {deviceSelector && (
+              <fieldset disabled={pending} className="source-device">
+                {deviceSelector}
+              </fieldset>
+            )}
+          </div>
           {!preview ? (
             <div className="pack-form">
               <label>

@@ -51,8 +51,8 @@ export interface Contributions {
 export class ContributionRegistry {
   readonly plugins = new Map<string, Contributions>();
   readonly events = new EventBus();
-  private readonly engines = new EngineRegistry();
-  private readonly summaries = new SummaryRegistry();
+  private readonly engines: EngineRegistry;
+  private readonly summaries: SummaryRegistry;
   private readonly channels = new ChannelRegistry(this.events);
   private readonly services = new Map<
     string,
@@ -60,7 +60,26 @@ export class ContributionRegistry {
   >();
   private readonly slots = new Map<string, string>();
 
-  constructor(private readonly createBridge?: McpBridgeFactory) {}
+  constructor(
+    private readonly createBridge?: McpBridgeFactory,
+    remote?: () =>
+      | {
+          engines: import("./types.js").Engines;
+          summaries: import("./types.js").Summaries;
+        }
+      | undefined,
+  ) {
+    this.engines = new EngineRegistry(() => remote?.()?.engines);
+    this.summaries = new SummaryRegistry(() => remote?.()?.summaries);
+  }
+
+  localBuses() {
+    const owner = { id: "core-node", active: true, secrets: [] };
+    return {
+      engines: this.engines.forOwner(owner, false),
+      summaries: this.summaries.forOwner(owner, false),
+    };
+  }
 
   begin(entry: PluginEntry, info: Pick<PluginContext, "kv" | "dataDir">) {
     const id = entry.id;

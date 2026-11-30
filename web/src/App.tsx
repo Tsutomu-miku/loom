@@ -35,11 +35,7 @@ import { PluginsView } from "./plugins-view";
 import { extensionUrl, findSlots, isLocalRoute, SlotMount } from "./slots";
 import type { Contribution } from "./slots";
 import { localizePack, useLocale } from "./locale";
-import {
-  nodePath,
-  toolPath,
-  workspaceNavigation,
-} from "./workspace-navigation";
+import { nodePath, toolPath, unifiedNavigation } from "./workspace-navigation";
 import { Devices, NodeSelect } from "./nodes-view";
 import { useRun } from "./data";
 import { asDraft, asInput, publicInput, SchemaForm } from "./forms";
@@ -104,8 +100,8 @@ function readRoute(): Route {
       run: /^run_[a-f0-9-]+$/i.test(tool ?? "") ? tool : undefined,
       nodeId,
     };
-  if (page === "approvals" || page === "plugins" || page === "nodes")
-    return { page };
+  if (page === "plugins") return { page, nodeId };
+  if (page === "approvals" || page === "nodes") return { page };
   if (page === "capabilities")
     return tool
       ? { page: "runner", tool, action, nodeId }
@@ -175,10 +171,13 @@ function Workbench({
   const [manifest, setManifest] = useState<UiManifest>();
   const [approvalRows, setApprovalRows] = useState<Run[]>([]);
   const [nodes, setNodes] = useState<Device[]>([]);
-  const [remoteManifest, setRemoteManifest] = useState<{
-    nodeId: string;
-    value: UiManifest;
-  }>();
+  const [remoteManifests, setRemoteManifests] = useState<
+    Awaited<ReturnType<typeof api.nodeManifests>>
+  >([]);
+  const managementApi = useMemo(
+    () => createApi(session.token, logout, route.nodeId),
+    [session.token, logout, route.nodeId],
+  );
   const [selected, setSelected] = useState<{
     id: string;
     action: string;
@@ -293,23 +292,22 @@ function Workbench({
   }, [api, onlineNodeIds]);
   const remoteNode = nodes.find((node) => node.id === route.nodeId);
   useEffect(() => {
-    if (!route.nodeId || remoteNode?.status !== "online") return;
-    const id = route.nodeId;
+    if (!onlineNodeIds) return;
     const controller = new AbortController();
     const load = () =>
       void api
-        .nodeManifest(id, controller.signal)
-        .then((value) => setRemoteManifest({ nodeId: id, value }))
+        .nodeManifests(controller.signal)
+        .then(setRemoteManifests)
         .catch((error: unknown) => {
           if (!controller.signal.aborted) setError(errorMessage(error));
         });
     load();
-    const timer = setInterval(load, 10000);
+    const timer = setInterval(load, 5000);
     return () => {
       controller.abort();
       clearInterval(timer);
     };
-  }, [api, route.nodeId, remoteNode?.status]);
+  }, [api, onlineNodeIds]);
   useEffect(() => {
     const controller = new AbortController();
     const check = () => {
@@ -345,12 +343,14 @@ function Workbench({
     };
   }, [api]);
   const refreshWorkspace = useCallback(async () => {
-    const [nextManifest, nextTools] = await Promise.all([
+    const [nextManifest, nextTools, nextRemote] = await Promise.all([
       api.manifest(),
       api.catalog(),
+      api.nodeManifests(),
     ]);
     setManifest(nextManifest);
     setTools(nextTools);
+    setRemoteManifests(nextRemote);
     setCatalogVersion((version) => version + 1);
   }, [api]);
   const go = useCallback((path: string) => {
@@ -365,8 +365,9 @@ function Workbench({
   const openTool = (tool: Tool, action?: string) =>
     go(toolPath(tool.id, action ?? tool.actions[0]?.id, tool.node_id));
   const activeManifest = route.nodeId
-    ? remoteNode?.status === "online" && remoteManifest?.nodeId === route.nodeId
-      ? remoteManifest.value
+    ? remoteNode?.status === "online"
+      ? remoteManifests.find((node) => node.node_id === route.nodeId)
+          ?.ui_manifest
       : undefined
     : manifest;
   const pages = findSlots(activeManifest, "page");
@@ -617,28 +618,16 @@ function Workbench({
     return () => window.removeEventListener("keydown", shortcuts);
   }, [page]);
 
-  const localNavigation = workspaceNavigation(
+  const onlineManifests = remoteManifests.filter((item) =>
+    onlineNodeIds.split(",").includes(item.node_id),
+  );
+  const { system, installed } = unifiedNavigation(
     manifest,
-    tools?.filter((tool) => (tool.node_id ?? "local") === "local"),
+    onlineManifests,
+    tools,
     locale,
     t,
   );
-  const { system } = localNavigation;
-  const installed = route.nodeId
-    ? workspaceNavigation(
-        activeManifest,
-        tools?.filter((tool) => tool.node_id === route.nodeId),
-        locale,
-        t,
-      ).installed.map((group) => ({
-        ...group,
-        items: group.items.map((item) =>
-          item.external
-            ? item
-            : { ...item, href: nodePath(item.href, route.nodeId) },
-        ),
-      }))
-    : localNavigation.installed;
   const packTerms = (text: string, toolId: string) =>
     localizePack(
       locale,
@@ -691,6 +680,21 @@ function Workbench({
     />
   );
   const commands: Command[] = [
+    ...installed.flatMap((group) =>
+      group.items
+        .filter((item) => !item.tool)
+        .map((item) => ({
+          label: item.nodeName
+            ? item.label + " · " + item.nodeName
+            : item.label,
+          kind: t("插件"),
+          execute: () => {
+            if (item.external)
+              window.open(item.href, "_blank", "noopener,noreferrer");
+            else go(item.href);
+          },
+        })),
+    ),
     ...findSlots(manifest, "command").flatMap(({ slot, plugin }) => {
       const path = slot.route;
       const remote = plugin.ui.mode === "link" && extensionUrl(plugin.ui.url);
@@ -715,10 +719,22 @@ function Workbench({
       return [];
     }),
     ...(tools ?? [])
-      .filter((tool) => !businessPlugins.has(tool.id))
+      .filter(
+        (tool) =>
+          (tool.node_id && tool.node_id !== "local") ||
+          !businessPlugins.has(tool.id),
+      )
       .flatMap((tool) =>
         tool.actions.map((item) => ({
-          label: `${packTerms(item.name, tool.id)} · ${item.fqn}`,
+          label: [
+            packTerms(item.name, tool.id),
+            item.fqn,
+            tool.node_id && tool.node_id !== "local"
+              ? (tool.node_name ?? tool.node_id)
+              : undefined,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           kind: item.risk,
           execute: () => openTool(tool, item.id),
         })),
@@ -752,7 +768,9 @@ function Workbench({
     const active =
       !item.external &&
       (item.tool
-        ? page === "runner" && item.tool === tool?.id
+        ? page === "runner" &&
+          item.tool === tool?.id &&
+          (item.nodeId ?? "local") === runnerNode
         : item.href === "/capabilities"
           ? page === "catalog"
           : location.pathname + location.search === item.href);
@@ -779,6 +797,11 @@ function Workbench({
         }}
       >
         <Icon size={15} /> <span>{item.label}</span>
+        {item.nodeName && (
+          <span className="nav-node-badge" title={item.nodeName}>
+            {item.nodeName}
+          </span>
+        )}
         {item.href === "/capabilities" && tools && (
           <span className="nav-count">{tools.length}</span>
         )}
@@ -938,6 +961,9 @@ function Workbench({
             >
               {pageName}
             </button>
+            {page === "extension" && remoteNode && (
+              <span className="nav-node-badge">{remoteNode.name}</span>
+            )}
             {page === "runner" && tool && (
               <>
                 <ChevronRight aria-hidden="true" />
@@ -954,13 +980,6 @@ function Workbench({
             )}
           </div>
           <div className="top-actions">
-            {nodes.some((node) => node.kind === "remote") && (
-              <NodeSelect
-                nodes={nodes}
-                value={route.nodeId ?? "local"}
-                onChange={changeNode}
-              />
-            )}
             {extensionTool && (
               <button
                 className="lm-btn lm-btn-sm"
@@ -1042,12 +1061,37 @@ function Workbench({
                   api={api}
                   nodes={nodes}
                   refresh={refreshNodes}
-                  view={changeNode}
+                  view={(id) => go("/plugins?node=" + encodeURIComponent(id))}
+                  capabilities={(id) => go(nodePath("/capabilities", id))}
                 />
               ) : page === "plugins" ? (
                 <PluginsView
-                  api={api}
-                  revision={manifest?.revision ?? ""}
+                  api={managementApi}
+                  deviceKey={route.nodeId ?? "local"}
+                  deviceSelector={
+                    nodes.some((node) => node.kind === "remote") && (
+                      <NodeSelect
+                        nodes={nodes}
+                        value={route.nodeId ?? "local"}
+                        target
+                        onChange={(id) =>
+                          go(
+                            id === "local"
+                              ? "/plugins"
+                              : "/plugins?node=" + encodeURIComponent(id),
+                          )
+                        }
+                      />
+                    )
+                  }
+                  deviceName={
+                    route.nodeId
+                      ? (remoteNode?.name ?? route.nodeId)
+                      : t("本机")
+                  }
+                  revision={
+                    (activeManifest?.revision ?? "") + ":" + catalogVersion
+                  }
                   refresh={refreshWorkspace}
                   notify={notify}
                 />
@@ -1083,7 +1127,9 @@ function Workbench({
                     {activeManifest && (
                       <div className="lm-actions">
                         {installed.flatMap(({ items }) =>
-                          items.map((item) => navRow(item)),
+                          items
+                            .filter((item) => item.nodeId === route.nodeId)
+                            .map(navRow),
                         )}
                         <button
                           className="lm-btn"

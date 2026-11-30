@@ -3,6 +3,9 @@ import { fileURLToPath } from "node:url";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { McpBridgeOptions } from "./kernel/types.js";
+import type { McpBridgeConfig } from "./kernel/types.js";
+import type { McpRelay } from "./nodes/buses.js";
+import { remoteBuses } from "./nodes/remote-buses.js";
 import { isDeepStrictEqual } from "node:util";
 import type { Config } from "./config.js";
 import {
@@ -79,6 +82,7 @@ export class Hub {
       (tools) => this.registry.replace(tools),
       this.redact,
       (id, options) => this.createMcpBridge(id, options),
+      () => this.buses,
     );
     this.nodes = new NodeRegistry(
       this.store.nodes,
@@ -88,6 +92,36 @@ export class Hub {
       },
       () => this.registry.catalog(admin, { enabled: true }),
     );
+    this.buses = remoteBuses(this.nodes, this.redact, (bridge) =>
+      this.authorizeNodeMcp(bridge),
+    );
+  }
+
+  private readonly buses: ReturnType<typeof remoteBuses>;
+
+  private authorizeNodeMcp(bridge: McpBridgeConfig): McpRelay | undefined {
+    const url = this.loopbackUrl();
+    const token = bridge.env.LOOM_TOKEN;
+    if (
+      !url ||
+      bridge.env.LOOM_API_URL !== url ||
+      !token?.startsWith("loom_mcp_") ||
+      this.store.authenticate(token, true)?.role !== "agent"
+    )
+      return;
+    return async ({ method, path, body }, signal) => {
+      const result = await fetch(url + path, {
+        method,
+        headers: {
+          authorization: "Bearer " + token,
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+        redirect: "error",
+      });
+      return { status: result.status, data: await result.json() };
+    };
   }
 
   private createMcpBridge(pluginId: string, options: McpBridgeOptions = {}) {
@@ -208,7 +242,12 @@ export class Hub {
     ui_manifest.plugins = ui_manifest.plugins.filter(
       (plugin) => !plugin.builtin,
     );
-    return { catalog, contracts, ui_manifest };
+    return {
+      catalog,
+      contracts,
+      ui_manifest,
+      engines: this.kernel.localBuses().engines.list(),
+    };
   }
 
   validate(source: string) {

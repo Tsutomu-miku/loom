@@ -283,6 +283,8 @@ export interface EngineModelDescriptor {
 }
 
 export interface EngineDescriptor {
+  nodeId?: string;
+  nodeName?: string;
   id: string; // 全局唯一引擎 ID，如 "codex"、"dsh"
   pluginId: string; // 所属插件 ID（内核自动填充）
   name: string; // 如 "Codex"、"DSH"
@@ -395,6 +397,8 @@ export interface SummaryItem {
 }
 
 export interface SummaryCard {
+  nodeId?: string;
+  nodeName?: string;
   id: string;
   pluginId: string;
   title: string;

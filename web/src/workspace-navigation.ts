@@ -1,4 +1,4 @@
-import type { Tool, UiManifest } from "./api";
+import type { DeviceManifest, Tool, UiManifest } from "./api";
 import { localizePack } from "./locale";
 import type { Locale } from "./locale";
 import { extensionUrl, findSlots, isLocalRoute } from "./slots";
@@ -12,6 +12,8 @@ interface NavItem {
   tool?: string;
   group?: string;
   groupLabel?: string;
+  nodeId?: string;
+  nodeName?: string;
 }
 
 export function toolPath(tool: string, action?: string, nodeId?: string) {
@@ -126,5 +128,45 @@ export function workspaceNavigation(
   return {
     installed: [...groups.values()].sort((a, b) => a.order - b.order),
     system,
+  };
+}
+
+export function unifiedNavigation(
+  manifest: UiManifest | undefined,
+  nodes: DeviceManifest[],
+  tools: Tool[] | undefined,
+  locale: Locale,
+  t: (text: string) => string,
+) {
+  const local = workspaceNavigation(
+    manifest,
+    tools?.filter((tool) => !tool.node_id || tool.node_id === "local"),
+    locale,
+    t,
+  );
+  const groups = new Map(local.installed.map((group) => [group.key, group]));
+  for (const { node_id, node_name, ui_manifest } of nodes) {
+    const remote = workspaceNavigation(
+      ui_manifest,
+      tools?.filter((tool) => tool.node_id === node_id),
+      locale,
+      t,
+    );
+    for (const group of remote.installed) {
+      const items = group.items.map((item) => ({
+        ...item,
+        id: node_id + ":" + item.id,
+        nodeId: node_id,
+        nodeName: node_name,
+        href: item.external ? item.href : nodePath(item.href, node_id),
+      }));
+      const existing = groups.get(group.key);
+      if (existing) existing.items.push(...items);
+      else groups.set(group.key, { ...group, items });
+    }
+  }
+  return {
+    system: local.system,
+    installed: [...groups.values()].sort((a, b) => a.order - b.order),
   };
 }

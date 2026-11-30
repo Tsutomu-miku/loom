@@ -44,9 +44,12 @@ export function createServer(config: Config, { edge = false } = {}) {
     const token = /^Bearer ([!-~]{24,512})$/i.exec(
       request.headers.authorization ?? "",
     )?.[1];
-    const local = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
-      request.raw.socket.remoteAddress ?? "",
-    );
+    const local =
+      request.headers["x-forwarded-for"] === undefined &&
+      request.headers.forwarded === undefined &&
+      ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
+        request.raw.socket.remoteAddress ?? "",
+      );
     const actor = token ? hub.store.authenticate(token, local) : undefined;
     if (!actor) throw new HubError(401, "A valid bearer token is required");
     if (admin && actor.role !== "human_admin")

@@ -17,6 +17,8 @@ const engineId = /^[a-z][a-z0-9._-]{1,31}$/;
 export class EngineRegistry {
   private readonly entries = new Map<string, Entry>();
 
+  constructor(private readonly remote?: () => Engines | undefined) {}
+
   register(owner: Owner, registration: EngineRegistration) {
     if (!owner.active) throw new Error("Plugin is inactive");
     const { id, name } = registration;
@@ -99,21 +101,32 @@ export class EngineRegistry {
     }
   }
 
-  forOwner(owner: Owner): Engines {
+  forOwner(owner: Owner, includeRemote = true): Engines {
     const get = (id: string) =>
       owner.active ? this.entries.get(id) : undefined;
+    const remote = () =>
+      owner.active && includeRemote ? this.remote?.() : undefined;
     return {
       list: () =>
         owner.active
-          ? [...this.entries.values()].map((entry) => this.describe(entry))
+          ? [
+              ...[...this.entries.values()].map((entry) =>
+                this.describe(entry),
+              ),
+              ...(remote()?.list() ?? []),
+            ]
           : [],
       get: (id) => {
         const entry = get(id);
-        return entry ? this.describe(entry) : undefined;
+        return entry ? this.describe(entry) : remote()?.get(id);
       },
       listModels: async (id, options) => {
         const entry = get(id);
-        if (!entry) throw new Error("engine_unavailable");
+        if (!entry) {
+          const target = remote();
+          if (target) return target.listModels(id, options);
+          throw new Error("engine_unavailable");
+        }
         const redact = this.redact(entry);
         const signal = options?.signal
           ? AbortSignal.any([entry.stop.signal, options.signal])
@@ -155,8 +168,11 @@ export class EngineRegistry {
       },
       run: async (id, request) => {
         const entry = get(id);
-        if (!entry)
+        if (!entry) {
+          const target = remote();
+          if (target) return target.run(id, request);
           return { ok: false, text: "", errorCode: "engine_unavailable" };
+        }
         const signal = AbortSignal.any([entry.stop.signal, request.signal]);
         const redact = this.redact(
           entry,

@@ -37,9 +37,15 @@ export function registerPluginHttp(
       authenticate(request);
   }
   function issueTicket(request: FastifyRequest, reply: FastifyReply) {
+    const secure =
+      request.protocol === "https" ||
+      (request.headers["x-forwarded-proto"] === "https" &&
+        ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
+          request.raw.socket.remoteAddress ?? "",
+        ));
     reply.header(
       "Set-Cookie",
-      `${cookieName}=${moduleTicket}; HttpOnly; SameSite=Strict; Path=/api/v1/; Max-Age=1800${request.protocol === "https" ? "; Secure" : ""}`,
+      `${cookieName}=${moduleTicket}; HttpOnly; SameSite=Strict; Path=/api/v1/; Max-Age=1800${secure ? "; Secure" : ""}`,
     );
   }
   if (!edge) registerNodeHttp(app, hub, authenticate, allowAsset, issueTicket);

@@ -30,8 +30,13 @@ fi
 export NO_PROXY="${NO_PROXY:+$NO_PROXY,}nas-docker-agent,debian-runtime,127.0.0.1,localhost"
 export no_proxy="$NO_PROXY"
 child=
+tunnel=
 stop() {
   trap - TERM INT
+  if [ -n "$tunnel" ]; then
+    kill -TERM "$tunnel" 2>/dev/null || true
+    wait "$tunnel" 2>/dev/null || true
+  fi
   if [ -n "$child" ]; then
     kill -TERM "$child" 2>/dev/null || true
     wait "$child" 2>/dev/null || true
@@ -40,6 +45,11 @@ stop() {
   exit 0
 }
 trap stop TERM INT
+
+if [ -x "$root/cloud-tunnel.sh" ]; then
+  /bin/sh "$root/cloud-tunnel.sh" "$root" 9>&- &
+  tunnel=$!
+fi
 
 while :; do
   if [ -r "$root/current/control-plane/dist/index.js" ]; then

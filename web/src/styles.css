@@ -259,7 +259,7 @@ kbd {
   padding: 0 8px;
   font-size: 12.5px;
 }
-.nav-row > span:not(.dot, .nav-count) {
+.nav-row > span:not(.dot, .nav-count, .nav-node-badge) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -281,6 +281,23 @@ kbd {
   font-size: 11px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+.nav-node-badge {
+  color: var(--text-muted);
+  font-size: 10px;
+  flex: 0 0 auto;
+  max-width: 64px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-inline: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.source-device {
+  border: 0;
+  padding: 0;
+  margin: 0;
 }
 .nav-count.pending {
   background: var(--status-warn-bg);

@@ -23,6 +23,10 @@ import {
   runId,
 } from "./protocol.js";
 import type { HttpRequest } from "./protocol.js";
+import { manageFields } from "./management.js";
+import { busCall, mcpHttpResult } from "./buses.js";
+import type { McpRelay } from "./buses.js";
+import { executeBus } from "./edge-buses.js";
 
 interface Options {
   hub?: string;
@@ -125,13 +129,15 @@ async function proxyLocal(
 }
 
 function connect(
-  hub: Hub,
+  app: ReturnType<typeof createServer>,
   url: URL,
   nodeToken: string,
   origin: string,
   localToken: string,
+  dataDir: string,
   shutdown: AbortSignal,
 ) {
+  const hub: Hub = app.hub;
   return new Promise<boolean>((resolve) => {
     const socket = new WebSocket(url, {
       headers: { authorization: "Bearer " + nodeToken },
@@ -141,6 +147,10 @@ function connect(
       followRedirects: false,
     });
     const jobs = new Map<string, AbortController>();
+    const mcpRequests = new Map<
+      string,
+      (response: ReturnType<typeof mcpHttpResult.parse>) => void
+    >();
     let joined = false;
     let previous = "";
     let heartbeat = Date.now();
@@ -155,6 +165,32 @@ function connect(
         socket.terminate();
       else socket.send(data);
     };
+    const relay: McpRelay = (request, parentSignal) =>
+      new Promise((resolve, reject) => {
+        if (mcpRequests.size >= 64) {
+          reject(new Error("node_busy"));
+          return;
+        }
+        const signal = AbortSignal.any([
+          parentSignal,
+          AbortSignal.timeout(30000),
+        ]);
+        const cleanup = () => {
+          mcpRequests.delete(request.req_id);
+          signal.removeEventListener("abort", abort);
+        };
+        const abort = () => {
+          cleanup();
+          reject(new Error("node_mcp_cancelled"));
+        };
+        if (signal.aborted) return abort();
+        signal.addEventListener("abort", abort, { once: true });
+        mcpRequests.set(request.req_id, (result) => {
+          cleanup();
+          resolve(result);
+        });
+        send({ type: "hub.mcp_http", ...request });
+      });
     const publish = () => {
       const snapshot = hub.nodeSnapshot();
       const next = JSON.stringify(snapshot);
@@ -197,7 +233,12 @@ function connect(
       try {
         if (binary) throw Error("Unexpected binary node message");
         const frame = parseFrame(raw.toString());
-        if (frame.type === "action.cancel" || frame.type === "http.cancel") {
+        if (
+          frame.type === "action.cancel" ||
+          frame.type === "http.cancel" ||
+          frame.type === "plugin.manage.cancel" ||
+          frame.type === "bus.cancel"
+        ) {
           const key =
             frame.type === "action.cancel"
               ? runId.parse(frame.run_id)
@@ -205,7 +246,68 @@ function connect(
           jobs.get(key)?.abort();
           return;
         }
-        if (frame.type === "action.invoke") {
+        if (frame.type === "hub.mcp_http.result") {
+          const result = mcpHttpResult.parse(frame);
+          mcpRequests.get(result.req_id)?.(result);
+        } else if (
+          frame.type === "engine.run" ||
+          frame.type === "engine.list_models" ||
+          frame.type === "summary.collect"
+        ) {
+          const command = busCall.parse(frame);
+          if (jobs.has(command.req_id) || jobs.size >= 64)
+            throw Error("Unexpected node bus request");
+          const job = new AbortController();
+          jobs.set(command.req_id, job);
+          const reply = (result: JsonObject) => {
+            if (!job.signal.aborted)
+              send({
+                type: command.type + ".result",
+                req_id: command.req_id,
+                ...result,
+              });
+          };
+          void executeBus(hub, command, dataDir, job.signal, relay)
+            .then(
+              (data) => reply({ data }),
+              () => reply({ error: "node_bus_failed" }),
+            )
+            .finally(() => jobs.delete(command.req_id));
+        } else if (frame.type === "plugin.manage") {
+          const id = requestId.parse(frame.req_id);
+          const command = manageFields.parse(frame);
+          if (jobs.has(id) || jobs.size >= 64)
+            throw Error("Unexpected management request");
+          const job = new AbortController();
+          jobs.set(id, job);
+          void app
+            .inject({
+              method: command.method,
+              url: "/api/v1/" + command.path,
+              headers: { authorization: "Bearer " + localToken },
+              ...(command.body === undefined ? {} : { payload: command.body }),
+            })
+            .then((response) => {
+              publish();
+              if (job.signal.aborted) return;
+              send({
+                type: "plugin.manage.result",
+                req_id: id,
+                status: response.statusCode,
+                data: response.json(),
+              });
+            })
+            .catch(() => {
+              if (!job.signal.aborted)
+                send({
+                  type: "plugin.manage.result",
+                  req_id: id,
+                  status: 500,
+                  data: { error: "node_management_failed" },
+                });
+            })
+            .finally(() => jobs.delete(id));
+        } else if (frame.type === "action.invoke") {
           const action = actionRequest.parse(frame);
           if (jobs.has(action.run_id) || jobs.size >= 64)
             throw Error("Unexpected action");
@@ -306,11 +408,12 @@ export async function runNode(options: Options) {
     let backoff = 1000;
     while (!shutdown.signal.aborted) {
       const joined = await connect(
-        app.hub,
+        app,
         url,
         token,
         origin,
         localToken,
+        config.data,
         shutdown.signal,
       );
       if (joined) backoff = 1000;

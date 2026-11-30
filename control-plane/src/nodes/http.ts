@@ -3,6 +3,7 @@ import { z } from "zod";
 import { HubError } from "../errors.js";
 import type { Hub } from "../hub.js";
 import type { Identity } from "../store.js";
+import { manageFields } from "./management.js";
 import {
   bodyBytes,
   headersFor,
@@ -47,6 +48,55 @@ export function registerNodeHttp(
   app.get("/api/v1/nodes", (request, reply) => {
     auth(request, true);
     return reply.header("Cache-Control", "no-store").send(hub.nodes.list());
+  });
+  app.get("/api/v1/nodes/manifests", (request, reply) => {
+    auth(request, true);
+    issueModuleTicket(request, reply);
+    reply.header("Cache-Control", "no-store");
+    return hub.nodes.list().flatMap((node) =>
+      node.kind === "remote" && node.status === "online"
+        ? [
+            {
+              node_id: node.id,
+              node_name: node.name,
+              ui_manifest: hub.nodes.connected(node.id).snapshot.ui_manifest,
+            },
+          ]
+        : [],
+    );
+  });
+  app.route({
+    method: ["GET", "POST", "DELETE"],
+    url: "/api/v1/nodes/:nodeId/*",
+    async handler(request, reply) {
+      auth(request, true);
+      const route = z.object({ nodeId, "*": z.string() }).parse(request.params);
+      const parsed = manageFields.safeParse({
+        method: request.method,
+        path: route["*"],
+        body: request.body,
+      });
+      if (!parsed.success)
+        throw new HubError(404, "Node management route not found");
+      const command = parsed.data;
+      if (route.nodeId === "local") {
+        const local = await app.inject({
+          method: command.method,
+          url: "/api/v1/" + command.path,
+          headers: { authorization: request.headers.authorization },
+          ...(command.body === undefined ? {} : { payload: command.body }),
+        });
+        return reply.code(local.statusCode).send(local.json());
+      }
+      const abort = new AbortController();
+      reply.raw.once("close", () => abort.abort());
+      const { link } = hub.nodes.connected(route.nodeId);
+      const remote = await link.managePlugins(command, abort.signal);
+      return reply
+        .header("Cache-Control", "no-store")
+        .code(remote.status)
+        .send(remote.data);
+    },
   });
   app.post("/api/v1/nodes", (request, reply) => {
     auth(request, true);
