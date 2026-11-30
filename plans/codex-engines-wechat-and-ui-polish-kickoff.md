@@ -67,7 +67,7 @@
 2. **`notification-center`**：迁移到 `.lm-tabs` + `.lm-segmented` + `.lm-banner`；动态兼容自定义通知 `category`；静默时段改为直观的**本地时区**配置（页面标明时区，向后兼容旧配置）；
 3. **`docker-manager` / `subscriptions`**：检查并统一使用 `.lm-tabs` / `.lm-banner` 与规范间距，确保全站暗/浅双主题视觉一致；更新 `loom-plugins/README.md` 纳入 `ai-engines`。
 
-### Step 6：自动化测试、合入 `main` 与 QNAP 实机全链路闭环验收（`http://192.168.31.82:3081/`）
+### Step 6：自动化测试、合入 `main` 与 QNAP 实机全链路闭环验收（`http://192.0.2.10:3081/`）
 1. 在 `loom` 与 `loom-plugins`（以及如有联动的 `dsh-task-board`）跑通全部 `typecheck / lint / test / build` 并合入 `main`；
 2. 备份 QNAP 常驻工作台 `profile.yaml` 与 SQLite；升级工作台至最新 `loom`，安装 **`ai-engines`** 并更新 **`channels`**、**`loom-bot`**、**`memory`**、**`notification-center`** 等已装插件；
 3. **QNAP 实机闭环验证（绝不动线上 `media`/`music`/`mihomo` 容器）**：

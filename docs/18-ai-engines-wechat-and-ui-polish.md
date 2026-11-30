@@ -245,7 +245,7 @@ export interface Engines {
      - `channels`：微信激活自动开启 `receive: true`、`getStatus().receiveEnabled` 如实反映、`emitInbound` 带 `isDefaultConversation`、无 `channel-defaults` 私有服务；
      - `loom-bot`：通过 `ctx.engines` 动态选引擎与模型、任意新平台（如自定义 `telegram` mock 渠道）入站触发（证明零平台硬编码）、入站未开启提示与错误诊断记录、Markdown 渲染防 XSS 且不误翻译正文；
      - `notification-center`：自定义分类与本地时区静默时段测试。
-2. **QNAP 实机闭环验收（`http://192.168.31.82:3081/`，严守 `nas-ops` 红线不动 `media`/`music`/`mihomo`）**：
+2. **QNAP 实机闭环验收（`http://192.0.2.10:3081/`，严守 `nas-ops` 红线不动 `media`/`music`/`mihomo`）**：
    - **模型选择实测**：在 `loom-bot` 下拉列表中真实拉出本机 Codex 模型列表与 DSH 默认/可用模型，**且真实跑通 Codex 与 DSH 两个基座各至少 1 条回复**（验证修复 `DSH_HOME` 后本机 `~/.dsh` 凭据实机生效！）；
    - **微信双向闭环实测**：用户已绑定的「微信」渠道开启 `receive: true`、清理「临时二维码验收」残留项、确认 `channels` 微信长轮询处于 `ready` 活跃监听状态且 `loom-bot` 显示该渠道为「已开启入站监听」；通过受控入站事件端到端验证 Bot 收到消息 → 生成回复 → 原路触发渠道发送并写入诊断状态；
    - **视觉美学门禁（Chromium 1440×900 & 1024×768 暗/浅双主题）**：

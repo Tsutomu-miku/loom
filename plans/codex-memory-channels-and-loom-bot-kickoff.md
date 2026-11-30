@@ -76,7 +76,7 @@
    - 注册 `loom-bot.list_sessions`（`read`）与 `loom-bot.send_message`（`write`）Actions；
 4. **三 Tab Web UI**（`对话`、`人设与指令`、`渠道与安全`，遵循 `docs/15` `.lm-*` 原语与中英文），更新 `loom-plugins/README.md` 并补齐自动化测试。
 
-### Step 6：三仓测试、合入 `main` 与 QNAP 实机端到端验收（`http://192.168.31.82:3081/`）
+### Step 6：三仓测试、合入 `main` 与 QNAP 实机端到端验收（`http://192.0.2.10:3081/`）
 1. 在 `loom`、`dsh-task-board`、`loom-plugins` 分别跑通全部 `typecheck / lint / test / build` 并合入各自 `main` 分支；
 2. 备份 QNAP 常驻工作台 `profile.yaml`、SQLite 与旧 3 个渠道插件数据目录；
 3. 升级工作台至最新 `loom`，热更新 `task-board`，卸载旧 `channel-weixin` / `channel-qq` / `channel-webhook` 并无损迁移其已存配置至统一 `channels`，通过页面「+ 添加插件」从 `https://github.com/Tsutomu-miku/loom-plugins` 安装 **`channels`**、**`memory`**、**`loom-bot`**；

@@ -345,7 +345,7 @@ SQLite FTS5 默认 `unicode61` 分词器按空白/标点切词，对无空格的
      - `channels` 合并插件测试（微信 / QQ / Webhook 注册、ID 兼容、`emitInbound` 事件、旧渠道数据迁移、`notification-center` 路由联动无回归）；
      - `memory` 独立插件测试（`USER.md` / `MEMORY.md` / `daily` 读写、**中文关键词 FTS5/混合检索准确命中**、`dedupKey` 去重、`forget` 删除、`MemoryService` 与 5 个 Actions 一致性）；
      - `loom-bot` 测试（网页对话、微信/QQ `channel.message.received` 串行回复、白名单拦截陌生发送者、`/remember` `/memory` `/new` `/engine` `/tools` 指令、基座热切保持上下文、通过真实 `loom mcp` 调用 `memory` 与其他插件 Actions、触发 `confirm` 动作落入 `pending_approval`、在无 `memory` 插件时优雅降级）。
-2. **QNAP 实机上线与零损校验（`http://192.168.31.82:3081/`）**：
+2. **QNAP 实机上线与零损校验（`http://192.0.2.10:3081/`）**：
    - 严格遵守 `nas-ops` 红线：**绝不动线上 `media`、`music`、`mihomo` 容器**；
    - 升级前备份常驻工作台 `profile.yaml`、SQLite 与旧 3 个渠道插件数据目录；
    - 升级 `loom` → 更新 `task-board` → 卸载旧 3 个渠道插件并平滑迁移已存渠道配置至统一 `channels` → 安装 `channels`、`memory`、`loom-bot`；

@@ -62,7 +62,7 @@
   - 断线 `core.node.offline` + 运行中任务标 `failed` + 重连自动恢复 `core.node.online`；
 - 跑通 `loom` 全部 `typecheck / lint / test / build` 并合入 `main`。
 
-### Step 6：QNAP 常驻工作台升级与双进程实机演练验收（`http://192.168.31.82:3081/`）
+### Step 6：QNAP 常驻工作台升级与双进程实机演练验收（`http://192.0.2.10:3081/`）
 1. 备份常驻工作台 `profile.yaml` 与全部 SQLite；升级工作台至最新 `loom` `main`（验证原有数据与插件 100% 无损）；
 2. **临时双进程端到端实测（绝不动线上 `media`/`music`/`mihomo` 容器）**：
    - 在「设备管理」创建临时节点 `edge-demo`，在 `debian-runtime` 内拉起临时 `loom node` 进程（独立临时目录 + 一个轻量只读插件）反向连入本机中心；

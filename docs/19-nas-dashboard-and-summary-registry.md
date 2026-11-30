@@ -232,7 +232,7 @@ registerSummary(registration: SummaryRegistration): () => void;
      - `nas-dashboard`：`/proc` 与 `hwmon` 与 `statfs` 解析与差值计算单测（含无传感器/坏路径兜底）、SQLite 24h 历史写入与自动裁剪测试、服务探活 SSRF 防护与延迟测试、阈值告警连续确认与 30 分钟冷却防抖测试、3 个 Actions 输出测试；
      - `docker-manager`：`docker-manager.inventory` Action 与摘要卡测试；
      - `notification-center` / `subscriptions`：摘要卡测试。
-2. **QNAP 实机上线与零损验收（`http://192.168.31.82:3081/`，绝不动线上 `media`/`music`/`mihomo` 容器）**：
+2. **QNAP 实机上线与零损验收（`http://192.0.2.10:3081/`，绝不动线上 `media`/`music`/`mihomo` 容器）**：
    - 备份常驻工作台 `profile.yaml` 与 SQLite；升级工作台至最新 `loom`，卸载旧占位 `nas-status`，安装 **`nas-dashboard`** 并更新 `docker-manager`、`notification-center`、`subscriptions`；
    - **实机核验**：
      - 顶栏实时显示真实 NAS 指标胶囊（非写死假数据），点击可直达 `/p/nas-dashboard`；

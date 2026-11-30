@@ -59,7 +59,7 @@
   - 专用驱动附加声明式扩展端点测试；
 - 在 `loom` 与 `loom-plugins` 分别跑通全部 `typecheck / lint / test / build` 并合入各自 `main`。
 
-### Step 5：QNAP 实机端到端验收（`http://192.168.31.82:3081/`，绝不动线上容器/网络/代理节点）
+### Step 5：QNAP 实机端到端验收（`http://192.0.2.10:3081/`，绝不动线上容器/网络/代理节点）
 1. 备份 `profile.yaml` 与 SQLite；升级 `loom` 至最新 `main`，热更新 `connectors` 插件；
 2. **实机验证 3 大闭环**：
    - ① 打开 `/p/connectors` 与 `/p/nas-dashboard`，核验宿主顶栏均自动呈现「能力 · N」入口，点进 `/capabilities/connectors` 可见 `skills/connectors-api-guide.md` 能力指南与试跑表单；

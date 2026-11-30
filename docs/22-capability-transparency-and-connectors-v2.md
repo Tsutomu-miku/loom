@@ -115,7 +115,7 @@ flowchart LR
      - `connectors.query` 全套测试：跨 4 个专用驱动 + `custom-http` 复用认证、拒绝非 `GET`/路径穿越/敏感黑名单路径、递归键名脱敏（`password`/`token`/`api_key` 等）、数组过滤（含布尔 `equals: false`）与截断保护；
      - `moviepilot` 驱动使用**真实布尔 `status: true/false` + `errmsg` + `src/dest`** fixture 测试（彻底杜绝假 mock）；
      - 全驱动支持附加声明式端点测试。
-2. **QNAP 实机端到端验收（`http://192.168.31.82:3081/`，严守 `nas-ops` 红线不动任何线上容器/网络/代理节点）**：
+2. **QNAP 实机端到端验收（`http://192.0.2.10:3081/`，严守 `nas-ops` 红线不动任何线上容器/网络/代理节点）**：
    - 备份 `profile.yaml` 与 SQLite；升级 `loom` 至最新 `main`，热更新 `connectors` 插件；
    - **实机验证 1（宿主全平台能力透明）**：打开 `/p/connectors` 与 `/p/nas-dashboard`，确认顶栏均出现「能力 · N」入口，点击直达对应插件的能力与试跑页且可见 `skills` 文档；
    - **实机验证 2（连接器交互式能力面板）**：在 `/p/connectors` →「能力面板」选中 **MoviePilot**，点击预设「整理失败记录」试跑（以及 **Mihomo** 的「代理组/活跃连接」试跑），确认页面直接返回真实脱敏结果（保留真实 `status`、`errmsg` 等字段）；

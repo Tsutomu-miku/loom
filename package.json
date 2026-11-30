@@ -1,5 +1,22 @@
 {
   "name": "nas-hub",
+  "description": "Loom — Single-center, multi-daemon plugin workbench and capability control plane for humans and AI agents",
+  "license": "MIT",
+  "homepage": "https://github.com/Tsutomu-miku/loom",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Tsutomu-miku/loom.git"
+  },
+  "keywords": [
+    "loom",
+    "mcp",
+    "ai-agent",
+    "homelab",
+    "nas",
+    "microkernel",
+    "plugin-workbench",
+    "control-plane"
+  ],
   "private": true,
   "packageManager": "pnpm@10.33.0",
   "engines": {
@@ -11,6 +28,7 @@
     "lint": "eslint . && prettier --check .",
     "test": "pnpm build && node --disable-warning=ExperimentalWarning --test control-plane/test/*.test.mjs",
     "start": "node --disable-warning=ExperimentalWarning control-plane/dist/index.js",
+    "loom": "node control-plane/dist/cli.js",
     "nas-hub": "node control-plane/dist/cli.js"
   },
   "devDependencies": {

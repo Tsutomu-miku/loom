@@ -81,7 +81,7 @@
    - 集成测试：使用本地临时 Git 仓模拟多插件单仓——测试 `inspect`（单插件 / 多插件集合 / Pack）、单插件直装、多插件勾选批量安装、插件单条更新（含保留 `config`/KV 与失败回滚）、独立插件卸载（保留业务数据）、以及 `GIT_ASKPASS` 鉴权路径不泄露 Token。
 2. **推送与合入 `main`**：
    - 将 `nas-hub` 变更合入 `main` 并推送至 `Tsutomu-miku/nas-hub`；确认 `Tsutomu-miku/nas-hub-plugins` 的 `main` 分支已推送。
-3. **QNAP 常驻工作台平滑升级与实机验证**（`http://192.168.31.82:3081/`）：
+3. **QNAP 常驻工作台平滑升级与实机验证**（`http://192.0.2.10:3081/`）：
    - 备份当前 `/home/node/workspaces/nas-hub-service/data/profile.yaml`；
    - 部署新版 `nas-hub` release 到常驻工作台，按需配置 `$root/secrets/github.token`（`0600`，严禁打印），确认 `debian-runtime` 走 `mihomo` 代理可正常鉴权拉取 `Tsutomu-miku/nas-hub-plugins`；
    - **真实演示 DSH 风格粘贴 GitHub 源码链接安装**：将常驻工作台从旧的 2 个本地 Pack 迁移为直接从 `https://github.com/Tsutomu-miku/nas-hub-plugins`（单仓链接与子目录链接）安装的 `docker-manager`、`nas-status`、`subscriptions` 三个独立插件；

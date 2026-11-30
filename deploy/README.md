@@ -1,18 +1,15 @@
-# `deploy/` — QNAP NAS 部署指南（M1 补全 Compose 模板）
+# `deploy/` — 生产部署参考
 
-本目录用于存放 `nas-hub` 在 QNAP x86_64 NAS 上的部署配置（`docker-compose.yml`、`.env.example`、备份脚本）。
+本目录提供 **Loom** 在自托管 NAS / Linux 服务器上的常驻部署与可选公网反向隧道脚本：
 
-## 部署红线（遵循 `docs/06-security-and-nas-ops.md`）
+- **[`deploy/qnap/README.md`](qnap/README.md)**：QNAP NAS（容器化 Debian 运行时）常驻运行、`nas-docker-agent` 隔离代理、私有插件仓只读 Deploy Key 与可选公网加密反向隧道部署说明；
+- **`deploy/qnap/workbench.sh`**：单实例文件锁保护与自动拉起的工作台守护脚本；
+- **`deploy/qnap/cloud-tunnel.sh`**：从中心主机主动出站至公网无状态反代网关的受限 SSH `-R` 自动重连守护脚本（清除代理环境变量，仅转发至云端 `127.0.0.1:13081`）；
+- **`deploy/qnap/docker-agent-entry.mjs`**：最小权限 Docker 宿主机代理入口脚本。
 
-1. **宿主机放置路径**：统一部署在 `~/workspace/nas-hub`（即 `/share/homes/<user>/workspace/nas-hub`），不污染 `/config`、`/share/Container` 或 `/tmp`。
-2. **持久化数据卷**：
-   - `./data/db`：SQLite 数据库（WAL 模式）
-   - `./data/logs`：运行日志（`.ndjson`，按保留天数轮转清理）
-   - `./data/tools-state`：各托管工具的专属 `$NASHUB_DATA_DIR`
-   - `./tools`：Git 管理的托管工具目录
-3. **网络与安全**：
-   - 默认仅绑定局域网 / Tailscale 私网访问，不直接暴露公网；
-   - `nas-hub` 独立于 `debian-runtime` 容器运行，确保 AI 工具链升级重启时 `nas-hub` 面板、日志、定时任务与通知不中断；
-   - 如需执行白名单内的 Docker 检查/升级，仅向受控执行边界提供最小权限，绝不向 AI Agent 容器暴露 `docker.sock`。
-4. **备份与恢复**：
-   - SQLite 使用在线安全备份（`sqlite3 .backup` 或停服快照），配合 Git 管理的 `tools/` 目录即可完整恢复整个控制面。
+## 推荐部署拓扑与原则
+
+1. **唯一大脑留在家中 / 私有服务器**：将 `Loom Server` 与 `data/`（SQLite、加密密钥、记忆、凭据）部署在你唯一完全信任的中心节点；
+2. **公网网关保持无状态**：如需远程访问，可在公网 VPS 仅部署 Caddy / Nginx 终结 TLS 并反向代理本地加密反向隧道端口，云端不落盘任何业务数据或管理员 Token；
+3. **高危权限隔离**：避免把宿主机 `docker.sock` 直接挂载进运行 AI Agent 的容器，优先通过受控白名单代理暴露最小操作集；
+4. **完整备份**：备份时请同步保留 `data/db/runs.sqlite`、`data/db/run-key` 与 `data/profile.yaml`，并保持 `0600` 权限。

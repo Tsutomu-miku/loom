@@ -1,11 +1,23 @@
-# Web 控制台
+# `web/` — Loom Web 控制台
 
-控制台与 `control-plane` 使用同一端口。Web 端使用 React、Vite、Tailwind CSS v4 与 Lucide 图标，请参阅[工作台设计与交互规范](../docs/09-web-ui-design.md)。
+Loom Web 控制台与 `control-plane` 共用同一 HTTP 端口，基于 **React 19 + TypeScript + Vite + Tailwind CSS v4 + Lucide** 构建。
 
-在仓库根目录运行 `pnpm build`，再通过 `pnpm start` 启动控制面。打开默认地址 `http://127.0.0.1:3080`，使用 `LOOM_ADMIN_TOKEN` 登录。Token 仅保存在当前浏览器会话。设置 `LOOM_MOCK=1` 可用 Docker 工具的离线模拟模式。
+## 核心视图
 
-本地开发可运行 `pnpm --filter @nas-hub/web dev`。Vite 默认将 `/api` 和 `/health` 转发到 `http://127.0.0.1:3080`，可通过 `LOOM_DEV_API_URL` 调整。生产启动时从 `web/dist` 读取构建产物，可用 `LOOM_WEB_DIR` 指定其他目录。
+- **统一单侧边栏**：合并展示中心本机插件与所有在线远程 `loom node` 插件（远程插件带轻量设备角标），支持 `⌘K` / `Ctrl+K` 全局命令面板快速跳转。
+- **插件管理（`/plugins`）**：支持切换目标设备（本机或任意在线 Daemon），粘贴 GitHub 链接即可预览、安装、更新、启停与卸载插件。
+- **设备管理（`/nodes`）**：注册与配对远程设备、轮换节点 Token、查看实时在线状态与往返延迟。
+- **能力工作台（`/capabilities`）**：按 JSON Schema 自动渲染参数表单、展示插件 Skills、支持干跑预演（`dry_run`）、审批队列（`/approvals`）、运行历史（`/runs`）与 SSE 实时日志抽屉。
 
-工作台覆盖能力目录、参数表单、运行历史、审批、检查器和日志流。已登记的工具和日志来自控制面，运行 Docker 检查之外的动作前应审阅对应工具包。
+## 本地开发与构建
 
-[参考交互原型](../docs/prototypes/web-console-prototype.html)
+```bash
+# 生产构建（产物写入 web/dist，由 control-plane 自动托管）
+pnpm build
+pnpm start
+
+# 前端热更新开发（默认将 /api 与 /health 代理至 http://127.0.0.1:3080，可用 LOOM_DEV_API_URL 覆盖）
+pnpm --filter @nas-hub/web dev
+```
+
+登录地址默认为 `http://127.0.0.1:3080`，使用 `LOOM_ADMIN_TOKEN` 登录（Token 仅保存在浏览器当前会话存储中）。

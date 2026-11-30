@@ -1,124 +1,261 @@
-# Loom
+<p align="center">
+  <img src="web/public/brand/loom-mark.svg" alt="Loom Logo" width="72" height="72" />
+</p>
 
-> **面向人类与 AI Agent 的插件化工作台**
-> 通过统一的能力契约发现、执行和审计本地工具。NAS 运维和个人订阅是可独立启停的两个插件包。
+<h1 align="center">Loom</h1>
+
+<p align="center">
+  <strong>面向人类与 AI Agent 的单中心多设备插件工作台与能力控制面</strong><br />
+  Keep your brain &amp; private data on your own NAS / Homelab, and weave every machine, tool, and AI agent into one workbench.
+</p>
+
+<p align="center">
+  <a href="README.en.md">English</a> ·
+  <a href="ARCHITECTURE.md">系统架构</a> ·
+  <a href="docs/README.md">设计文档</a> ·
+  <a href="https://github.com/Tsutomu-miku/loom-plugins">官方插件库</a> ·
+  <a href="CONTRIBUTING.md">参与贡献</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Node.js-24.x-339933?logo=node.js&logoColor=white" alt="Node.js 24" />
+  <img src="https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/MCP-Compatible-111827" alt="MCP Compatible" />
+  <img src="https://img.shields.io/badge/Architecture-Single%20Center%20%2B%20Multi--Daemon-4F46E5" alt="Single Center + Multi-Daemon" />
+  <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License" />
+</p>
 
 ---
 
-## 为什么做 Loom
+## 什么是 Loom？
 
-NAS 上往往同时存在三类不断增长的需求：
-1. **运维与确定性工作流**：Docker 受控升级、AI 工具链（DSH / Codex / Multica）构建切换、各类定时巡检与维护任务，以及由 AI 探索跑通后沉淀下来的「零 Token 确定性脚本」。
-2. **分散的小工具与重型单体替代**：像 MoviePilot 这类「全能大单体」功能过重、维护成本高；更理想的形态是按需拆分、逐块迭代独立小工具，彼此解耦、随时可换。
-3. **AI Agent 可发现、可安全操作**：借鉴 Multica「统一托管 Agent」的思路，Loom 托管 NAS 上的一切能力（脚本、独立小服务、现有容器适配器）。无论使用 DSH、Codex 还是 Multica，Agent 都只需接入一个控制面入口，就能按规范发现能力、查看 Schema、在权限与审批约束下安全调用。
+**Loom** 是一个自托管的 **微内核插件工作台与能力控制面（Capability Control Plane）**。它最初诞生于个人 NAS / Homelab 运维与 AI Agent 协作的真实痛点：
 
-## M0 本地运行
+- 工具分散在多台主机（家庭 NAS、云主机、开发机）和多个 Web 端口，人和 Agent 都要反复切页面或靠 SSH 猜路径；
+- 像重型单体管理套件那样把一切硬编码在一起，难以按需拆分、独立升级和替换；
+- 给 AI Agent 开放本机或 Docker 权限风险太高，缺少统一的能力发现、参数校验、干跑预演（`dry_run`）、人工审批与审计日志。
 
-需要 Node.js 24、pnpm 10 和 Git。在仓库根目录执行以下命令，以离线模拟模式启动控制面。
+Loom 用一套极简但完整的架构解决这些问题：**一个位于你私密数据中心的单一全局大脑（Loom Server） + 任意多台轻量远程守护进程（`loom node`） + 粘贴 GitHub 链接即可热装的插件生态**。
+
+---
+
+## 核心特性
+
+### 1. 单中心大脑，多设备打平（Single Center + Multi-Daemon）
+- **数据主权完全归你**：唯一大脑跑在你最信任的设备（如家庭 NAS / Homelab）上，所有 SQLite 运行审计、长期记忆、渠道登录态、连接器凭据与节点令牌永不落盘云端。
+- **反连 WSS 隧道，零家庭宽带开端口**：云主机、笔记本或边缘设备以 `loom node` 轻量 Daemon 主动出站连回中心；也可搭配无状态公网反代网关 + 受限加密反向隧道，实现局域网与公网访问同一大脑。
+- **统一单侧边栏 + 中心插件编排**：无需在不同设备的「平行宇宙」间切换。所有在线 Daemon 的插件直接并入同一条侧边栏（远程插件仅带轻量设备角标）；在中心 `/plugins` 页面切换目标设备，即可直接粘贴 GitHub 链接远程安装、更新、启停或卸载插件。
+- **跨设备总线透明融合**：`actions`、`ui/http`、`plugins`、`engines`（AI 执行引擎）与 `summaries`（看板态势摘要）五条内核总线均在底层跨设备打平。
+
+### 2. 微内核 +「万物皆插件」（Microkernel & Plugin Ecosystem）
+- **六大内置内核总线**：控制面只保留最小稳定微内核，向插件提供 `actions`、`routes / ui slots`、加密 `kv`、`events`、`engines`、`channels` 与 `summaries` 能力。
+- **粘贴 GitHub 链接即装即用**：支持直接粘贴 GitHub 仓库或子目录链接，自动解析清单、预览插件与版本提交并一键安装、检查更新与卸载，支持零构建脚本插件与完整 ESM / Shadow DOM 应用插件。
+- **语言无关的托管契约**：既支持同进程 TypeScript/JS Host 插件，也支持通过 `manifest.yaml` 纳管任意 Bash / Python / Go 脚本或外部服务适配器。
+
+### 3. 人类与 AI Agent 双一等公民（Human + Agent Native）
+- **同一份 Action Schema 驱动三套入口**：
+  - **Web 控制台**：自动生成参数表单、展示技能指南（Skills）、流式 SSE 实时日志、运行审计与审批队列；
+  - **MCP Server**：基于 `@modelcontextprotocol/sdk` 提供两级发现（`catalog_list` → `describe_action` → `invoke_action`），避免把上百个工具 Schema 一次性塞爆上下文；
+  - **CLI**：与 MCP 严格对等的 `loom` / `nas-hub` 命令行工具，支持 `--json` 结构化输出。
+- **风险分级与审批流**：每个 Action 声明 `read` / `write` / `confirm` 风险等级与 `supports_dry_run`；高危写操作支持预演、人工审批与并发互斥锁（`concurrency_key`）。
+
+### 4. 默认安全与最小权限边界
+- **加密存储与自动脱敏**：插件私有 KV 采用 `AES-256-GCM` 落盘加密；控制面在日志、节点快照、摘要与 MCP 返回链路自动擦除已注册凭据与 Token。
+- **零凭据外泄的跨节点 MCP Bridge**：运行在远程 Daemon 上的 AI 引擎调用中心能力时，不向远端传递中心长期 Token，而是通过单次运行绑定的 WSS 白名单代理（`hub.mcp_http`）受控执行与审计。
+- **权限隔离**：Docker 宿主机写权限可收敛至独立白名单代理容器，不向普通 Agent 环境暴露 `docker.sock`。
+
+---
+
+## 系统架构
+
+```mermaid
+flowchart TB
+  subgraph Clients["统一入口层 (Human + AI Agents)"]
+    Web["Web 控制台\n(统一单侧边栏 / 动态表单 / 插件编排 / 审批)"]
+    CLI["Loom CLI\n(loom / nas-hub --json)"]
+    Agent["外部 AI Agent\n(Codex / Claude / DSH / Multica)"]
+  end
+
+  subgraph Gateway["可选无状态公网网关 (零业务数据)"]
+    Proxy["HTTPS / WSS / SSE 反向代理\n+ 受限 SSH -R 加密反向隧道"]
+  end
+
+  subgraph Center["唯一全局大脑 · Loom Server (NAS / Homelab)"]
+    API["HTTP API / SSE / Auth\n(Bearer + 短期模块 Cookie + 风险审批)"]
+    MCP["MCP Server (stdio 两级发现)"]
+    Kernel["Microkernel 微内核\nActions · Routes/UI · KV · Events · Engines · Channels · Summaries"]
+    Nodes["NodeRegistry (WSS 控制隧道)\n跨节点 Action / HTTP / Plugin / Engine / Summary 透明路由"]
+    DB[("SQLite WAL + AES-256-GCM KV\n运行审计 · 审批 · 节点 · 加密配置")]
+    LocalPlugins["本机插件\n(Dashboard / Connectors / Memory / Bot / Channels ...)"]
+  end
+
+  subgraph Daemons["远程轻量 Daemon · loom node (任意设备)"]
+    Cloud["云主机 Daemon\n(loom node --hub wss://...)"]
+    Laptop["开发机 / 边缘设备 Daemon\n(loom node --hub wss://...)"]
+  end
+
+  Web --> API
+  Web -. 公网访问 .-> Proxy -. 加密反向隧道 .-> API
+  CLI --> API
+  Agent -->|"MCP (stdio)"| MCP --> API
+  API --> Kernel
+  API --> Nodes
+  Kernel --> LocalPlugins
+  Kernel --> DB
+  Nodes <==>|"出站 WSS 反向隧道"| Cloud
+  Nodes <==>|"出站 WSS 反向隧道"| Laptop
+```
+
+> 更深入的模块划分、协议帧设计、跨节点安全模型与目录结构请参阅 **[ARCHITECTURE.md](ARCHITECTURE.md)**。
+
+---
+
+## 官方与生态插件
+
+Loom 主仓保持纯净空工作台启动，所有业务能力按需从插件仓库一键安装：
+
+| 仓库 | 代表插件 | 简介 |
+| --- | --- | --- |
+| [**Tsutomu-miku/loom-plugins**](https://github.com/Tsutomu-miku/loom-plugins) | `nas-dashboard` | 实时主机指标、物理磁盘与 RAID 拓扑、24 小时趋势、服务探活与跨设备插件摘要聚合 |
+| | `docker-manager` | Compose 与独立容器镜像检查、代理拉取升级与旧版安全回滚 |
+| | `connectors` | 统一连接 qBittorrent、Jellyfin、Mihomo、MoviePilot 与通用声明式 HTTP，支持受控只读查询与三档写权限 |
+| | `channels` | 微信 iLink、QQ Bot / OneBot 与 Webhook 统一双向收发通道 |
+| | `notification-center` | 网页收件箱、顶栏铃铛、分类聚合与外部通知路由 |
+| | `ai-engines` | 统一接入本机/远端 AI 引擎（Codex / DSH 等）、动态拉取模型目录与隔离执行 |
+| | `memory` | Markdown 核心记忆、每日情景日志与全文检索服务 |
+| | `loom-bot` | 基于引擎、记忆与渠道的连续对话机器人，通过受控 MCP 安全操作全平台能力 |
+| | `subscriptions` | 个人订阅与续费管理面板 |
+| [**Tsutomu-miku/dsh-task-board**](https://github.com/Tsutomu-miku/dsh-task-board) | `task-board` | 双宿主可复用的 AI 编程任务看板（Shadow DOM 全画布嵌入 + 标准 Loom Actions） |
+
+---
+
+## 5 分钟快速开始
+
+### 环境要求
+
+- **Node.js 24**（内置 `node:sqlite`）
+- **pnpm 10+**
+- **Git**
+
+### 1. 安装依赖与构建
 
 ```bash
+git clone https://github.com/Tsutomu-miku/loom.git
+cd loom
 pnpm install --frozen-lockfile
 pnpm build
-export LOOM_ADMIN_TOKEN="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
-export DEV_AGENT_TOKEN="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
-export LOOM_AGENTS="$(node -p 'JSON.stringify([{name:"local", token:process.env.DEV_AGENT_TOKEN, tags:["docker"]}])')"
-LOOM_MOCK=1 pnpm start
 ```
 
-先安装需要的插件包。在另一个终端让 `LOOM_TOKEN` 使用刚生成的 Agent Token，再运行下列命令。
+### 2. 启动 Loom 控制面
 
 ```bash
-pnpm --silent nas-hub catalog --json
-pnpm --silent nas-hub describe docker-manager.check_updates --json
-pnpm --silent nas-hub run docker-manager.check_updates --input '{"stack":"media"}' --json
-# 将上一步返回的 run_id 保存到 RUN_ID
-pnpm --silent nas-hub runs get "$RUN_ID" --logs --json
+export LOOM_ADMIN_TOKEN="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
+echo "Admin Token: $LOOM_ADMIN_TOKEN"
+
+pnpm start
 ```
 
-控制面默认监听 `127.0.0.1:3080`，数据保存在 `data/`。MCP 客户端可将 `node /path/to/loom/control-plane/dist/cli.js mcp` 配为 stdio 服务，并在该进程设置 `LOOM_API_URL` 与 `LOOM_TOKEN`。MCP 与 CLI 共用 HTTP 鉴权、审批和运行记录。参见[配置与接口](control-plane/README.md)。
+浏览器打开 **`http://127.0.0.1:3080`**，粘贴上面生成的 `LOOM_ADMIN_TOKEN` 登录即可进入工作台。
 
-本地验证命令为 `pnpm typecheck`、`pnpm lint` 和 `pnpm test`。Web 控制台与 API 共用端口。打开该地址的根路径，使用管理员 Token 登录。
+> 如需在本地离线演示（Mock 模式），可使用 `LOOM_MOCK=1 pnpm start`。
 
-默认 Profile 从空工作台启动。登录后进入「插件管理 → 安装插件包」，分别选择本地独立 Git 仓库 `../hub-pack-nas` 或 `../hub-pack-subscriptions`。Git 快照写入 `data/installed-packs/`，来源与提交写入 `data/profile.yaml`。管理员可在同一页面更新、启停或卸载。现有 `tools/` 工作目录仍支持历史工具契约。
+### 3. 一键安装插件
 
----
+1. 登录 Web 控制台，进入左侧 **「插件管理」**（`/plugins`）；
+2. 点击 **「+ 添加插件」**，粘贴 `https://github.com/Tsutomu-miku/loom-plugins` 或 `https://github.com/Tsutomu-miku/dsh-task-board`；
+3. 预览插件列表，勾选需要的插件点击安装，侧边栏与能力目录立即热加载生效。
 
-## 核心理念（3 条设计原则）
+### 4. 接入 AI Agent（MCP & CLI）
 
-1. **只统一「能力契约」，不统一「内部实现」**  
-   不管是 Shell/Python 脚本、独立 Docker 媒体小服务，还是给 `qBittorrent` / `Jellyfin` / `mihomo` 套的一层薄适配器，只要提供一份 `manifest.yaml` 声明其身份、健康检查、Actions（JSON Schema）与风险等级，就能被控制面统一托管。
-2. **Human + Agent 双一等公民**  
-   同一份 Action Schema 同时驱动两套入口：
-   - **人类**：统一 Web 控制台自动渲染参数表单、实时日志、定时调度、审批队列，并为有状态小应用提供导航/嵌入入口；
-   - **Agent**：控制面自动提供两级发现的 **MCP Server** 与 **CLI**，告别「让 Agent 盲猜端口和 SSH 翻文件」。
-3. **独立于单一 Agent，严格隔离权限边界**  
-   工作台可独立运行。Agent 通过受控 Action 和风险策略（`read` / `write` / `confirm`）操作业务；NAS 运行环境中的宿主机 `docker.sock` 保持在 Agent 容器外。
+在启动控制面时配置一个受限的 Agent Token：
 
----
+```bash
+export DEV_AGENT_TOKEN="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
+export LOOM_AGENTS="$(node -p 'JSON.stringify([{ name: "local-agent", token: process.env.DEV_AGENT_TOKEN, allow_write: false }])')"
+```
 
-## 文档与规范导航
+- **作为 stdio MCP Server 接入 Codex / Claude Desktop / Cursor / DSH**：
+  ```json
+  {
+    "mcpServers": {
+      "loom": {
+        "command": "node",
+        "args": ["/path/to/loom/control-plane/dist/cli.js", "mcp"],
+        "env": {
+          "LOOM_API_URL": "http://127.0.0.1:3080",
+          "LOOM_TOKEN": "<YOUR_AGENT_TOKEN>"
+        }
+      }
+    }
+  }
+  ```
+- **通过 CLI 发现与调用**：
+  ```bash
+  export LOOM_API_URL="http://127.0.0.1:3080"
+  export LOOM_TOKEN="$DEV_AGENT_TOKEN"
 
-| 路径 | 内容 |
-| --- | --- |
-| [`AGENTS.md`](AGENTS.md) | 面向 Codex / AI 开发者的工程契约、边界约束、质量门禁与提交流程 |
-| [`plans/codex-kickoff.md`](plans/codex-kickoff.md) | Codex M0 实施启动手册：推荐技术栈、编码顺序与验收标准 |
-| [`plans/codex-microkernel-kickoff.md`](plans/codex-microkernel-kickoff.md) | Codex 微内核与双端插件本地交付手册（Pi 风格，含双 Pack 验证） |
-| [`plans/codex-docker-manager-v2-kickoff.md`](plans/codex-docker-manager-v2-kickoff.md) | Codex「Docker 更新管理」插件极简版瘦身重构实施手册（Compose + 独立容器统一） |
-| [`plans/codex-github-url-install-kickoff.md`](plans/codex-github-url-install-kickoff.md) | Codex 个人插件统一单仓与 DSH 风格 GitHub 源码直装实施手册 |
-| [`plans/codex-loom-board-notifier-kickoff.md`](plans/codex-loom-board-notifier-kickoff.md) | Codex Loom 品牌升级、`dsh-task-board` 双宿主复用与统一通知插件实施手册 |
-| [`plans/codex-ui-system-and-qr-fix-kickoff.md`](plans/codex-ui-system-and-qr-fix-kickoff.md) | Codex Loom UI 设计系统落地、全插件样式统一与微信二维码闭环修复手册 |
-| [`plans/codex-channels-and-notification-center-kickoff.md`](plans/codex-channels-and-notification-center-kickoff.md) | Codex 通信渠道（Channels）与通知中心（Notification Center）解耦重构实施手册 |
-| [`plans/codex-unified-center-and-multi-daemon-kickoff.md`](plans/codex-unified-center-and-multi-daemon-kickoff.md) | Codex 单中心多 Daemon 扁平化与 QNAP 主脑 + 腾讯云反向网关拓扑反转实施手册 |
-| [`docs/01-vision-and-requirements.md`](docs/01-vision-and-requirements.md) | 完整需求梳理、能力分层、非目标边界与优先级矩阵 |
-| [`docs/02-architecture.md`](docs/02-architecture.md) | 总体架构图、核心模块划分、技术栈决策（ADR）与数据流 |
-| [`docs/03-capability-contract.md`](docs/03-capability-contract.md) | 「万物皆可托管」核心协议：Manifest、3 种工具形态、Action Schema、风险分级与生命周期 |
-| [`docs/04-agent-discovery-and-mcp.md`](docs/04-agent-discovery-and-mcp.md) | Agent 发现与操作协议：两级发现、MCP/CLI 对等设计、干跑与审批流 |
-| [`docs/05-core-services.md`](docs/05-core-services.md) | 底座内置公共服务：执行器与调度器、统一通知网关、轻量事件总线、审计与凭据 |
-| [`docs/06-security-and-nas-ops.md`](docs/06-security-and-nas-ops.md) | QNAP NAS 现实约束与安全红线（代理防自锁、定制状态保护、备份与回滚） |
-| [`docs/07-moviepilot-migration.md`](docs/07-moviepilot-migration.md) | 绞杀者模式（Strangler Fig）：用可组合媒体小工具渐进替代 MoviePilot 的路线图 |
-| [`docs/08-roadmap-and-milestones.md`](docs/08-roadmap-and-milestones.md) | 分阶段里程碑（M0 → M4）与可量化验收用例 |
-| [`docs/09-web-ui-design.md`](docs/09-web-ui-design.md) | Web 控制台视觉与交互设计方案（Multica / Orca 风格，含可交互参考原型） |
-| [`docs/10-microkernel-and-plugin-system.md`](docs/10-microkernel-and-plugin-system.md) | Pi 风格微内核与「万物皆插件」架构规范（Plugin / Pack / Profile / UI Slots） |
-| [`docs/11-docker-plugin-and-repo-split.md`](docs/11-docker-plugin-and-repo-split.md) | 独立插件仓库架构、外部包安装器与 Docker 更新管理一屏重设计 |
-| [`docs/12-docker-manager-v2-architecture.md`](docs/12-docker-manager-v2-architecture.md) | 「Docker 更新管理」插件极简版架构：单一 Host Agent、Compose + 独立容器统一、代理拉取、永不删旧镜像与手动切回旧版 |
-| [`docs/13-single-repo-and-github-url-install.md`](docs/13-single-repo-and-github-url-install.md) | 个人插件统一单仓（`nas-hub-plugins`）与 DSH 风格粘贴 GitHub 源码链接直装规范 |
-| [`docs/14-loom-rebrand-task-board-and-notifier.md`](docs/14-loom-rebrand-task-board-and-notifier.md) | Loom 品牌升级、`dsh-task-board` 原仓双宿主适配与统一通知插件（OpenClaw 微信/QQ 协议）规范 |
-| [`docs/15-ui-design-system-and-plugin-styling.md`](docs/15-ui-design-system-and-plugin-styling.md) | Loom UI 设计系统与插件样式规范（官方 Token、`.lm-*` 原语、Shadow DOM 隔离与视觉验收门禁） |
-| [`docs/16-channels-and-notification-center.md`](docs/16-channels-and-notification-center.md) | 通信渠道双向契约（`channels`）与通知中心（`notification-center`）解耦架构规范 |
-| [`docs/17-memory-channels-and-loom-bot.md`](docs/17-memory-channels-and-loom-bot.md) | 插件底层透明（受控 MCP 桥接）、独立长期记忆（`memory`）、统一渠道（`channels`）、`task-board` Actions 与 `loom-bot` 规范 |
-| [`docs/18-ai-engines-wechat-and-ui-polish.md`](docs/18-ai-engines-wechat-and-ui-polish.md) | AI 执行引擎抽象（`engines` / `ai-engines`）、微信双向收发闭环、全面去硬编码与 UI 美学升级规范 |
-| [`docs/19-nas-dashboard-and-summary-registry.md`](docs/19-nas-dashboard-and-summary-registry.md) | NAS 看板插件（`nas-dashboard`）与插件只读态势摘要注册表（`summaries`）规范 |
-| [`docs/20-nas-dashboard-v2-pro-and-disks.md`](docs/20-nas-dashboard-v2-pro-and-disks.md) | NAS 看板 v2 专业重构规范（物理磁盘、RAID 阵列拓扑、逐盘实时 I/O、多段内存与交互式趋势图表） |
-| [`docs/21-external-connectors-plugin.md`](docs/21-external-connectors-plugin.md) | 外部工具统一连接器插件（`connectors`：qBittorrent / Jellyfin / Mihomo / MoviePilot + 通用声明式 HTTP）规范 |
-| [`docs/22-capability-transparency-and-connectors-v2.md`](docs/22-capability-transparency-and-connectors-v2.md) | 全平台能力透明化（宿主能力工作台 + `skills`）与连接器 v2 范式重构（受控全量只读透传 + 写白名单）规范 |
-| [`docs/23-connectors-managed-writes.md`](docs/23-connectors-managed-writes.md) | 连接器受控通用写通道（`connectors.mutate`）、三档写权限与 MoviePilot/`PiAgentBridge` 写指南规范 |
-| [`docs/24-multi-device-nodes-phase1.md`](docs/24-multi-device-nodes-phase1.md) | Loom 多设备节点底座（Phase 1：`NodeRegistry`、反向 WSS 隧道、`loom node`、跨节点路由与插件透明透传）规范 |
-| [`docs/25-unified-center-and-multi-daemon.md`](docs/25-unified-center-and-multi-daemon.md) | Loom 单中心多 Daemon 架构统一与拓扑反转规范（Phase 2：QNAP 唯一主脑、受限加密反向隧道、统一单侧边栏、中心插件编排与跨设备 `engines`/`summaries` 打平） |
-| [`specs/`](specs/) | 正式 JSON Schema（`manifest` / `action-invocation` / `event` / `plugin` / `pack` / `profile`）与示例清单 |
+  pnpm --silent nas-hub catalog --json
+  pnpm --silent nas-hub describe <tool.action> --json
+  pnpm --silent nas-hub run <tool.action> --input '{}' --json
+  ```
+
+### 5. 接入第二台设备（`loom node`）
+
+1. 在中心工作台打开 **「设备管理」**（`/nodes`），点击 **「添加设备」**，获取一次性签发的节点 Token（`loom_node_...`）并保存为 `0600` 权限文件 `loom-node.token`；
+2. 在目标主机上启动轻量 Daemon（出站主动连接，无需在目标机开入站端口）：
+   ```bash
+   node control-plane/dist/cli.js node \
+     --hub https://your-loom-gateway.example \
+     --token-file ./loom-node.token
+   ```
+3. 设备上线后，即可直接在中心 `/plugins` 切换目标设备为其远程安装插件，远程插件将带设备角标直接出现在统一侧边栏中。
 
 ---
 
-## 目录骨架
+## 目录结构
 
 ```text
-nas-hub/
-├── docs/           # 需求、架构、协议、安全、迁移与路线图文档
-├── specs/          # 正式 JSON Schema 与典型工具 Manifest 示例
-├── plans/          # 面向 Codex 的实施启动手册与阶段计划
-├── control-plane/  # 控制面后端（注册中心、执行器、调度、通知、事件、MCP Server、CLI）
-├── web/            # 统一 Web 控制台（目录、Schema 动态表单、日志、审批、应用聚合）
-├── profiles/       # 实例默认装配
-└── tools/          # 可选的旧版工具安装目录
+loom/
+├── control-plane/      # 控制面后端（微内核、插件加载器、NodeRegistry、执行器、MCP Server、CLI）
+├── web/                # 统一 Web 控制台（React 19 + Vite + Tailwind CSS v4 + 动态插件槽位）
+├── specs/              # 正式 JSON Schema（manifest / plugin / pack / profile / action / event）
+├── deploy/             # 生产常驻与可选反向隧道部署脚本（含 QNAP 容器化参考）
+├── profiles/           # 默认工作台装配配置
+├── docs/               # 系统设计文档与架构演进 RFC（见 docs/README.md）
+├── plans/              # 历史迭代实施手册归档
+├── ARCHITECTURE.md     # 当前系统架构总览
+├── CONTRIBUTING.md     # 开发与贡献指南
+└── SECURITY.md         # 安全模型与漏洞反馈
 ```
 
 ---
 
-## 演进路线概览
+## 本地开发与质量门禁
 
-- **M0（骨架与契约验证）**：控制面核心骨架 + Manifest 校验 + 脚本执行器 + 实时日志 + CLI/MCP 两级发现 + 第一个只读工具（Docker 镜像更新检查）。
-- **M1（安全闭环与日常可用）**：Web 控制台（动态表单/历史/审批）+ Cron 定时调度 + 统一通知网关 + AI 工具链受控升级流程。
-- **M2（Agent 双向闭环）**：AI 生成新工具草稿 → 人工审阅与 `dry_run` → 一键纳管上线；DSH / Codex / Multica 接入统一 MCP。
-- **M3（绞杀 MoviePilot 起步）**：现有服务适配器（`qBittorrent` / `Jellyfin`）+ 轻量事件联动 + 第 1~2 个独立媒体小工具上线替换。
-- **M4（扩展生态）**：白名单受控 Docker 升级、有状态独立应用（如订阅/账单）导航与通知打通、持续按需拆分剩余能力。
+```bash
+pnpm typecheck   # TypeScript 全量类型检查
+pnpm lint        # ESLint + Prettier 格式检查
+pnpm test        # 构建并运行全部控制面集成与协议测试
+```
 
-QNAP 常驻安装参见 [QNAP 部署说明](deploy/qnap/README.md)。NAS 运维和订阅管理分别由 [NAS Pack](https://github.com/Tsutomu-miku/hub-pack-nas) 与 [Subscriptions Pack](https://github.com/Tsutomu-miku/hub-pack-subscriptions) 提供。
+前端热更新开发模式：
+
+```bash
+pnpm --filter @nas-hub/web dev
+```
+
+---
+
+## 文档导航
+
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** — 当前版本的完整系统架构、微内核总线、多设备协议与安全边界
+- **[control-plane/README.md](control-plane/README.md)** — 环境变量、HTTP/SSE API 与控制面运行说明
+- **[web/README.md](web/README.md)** — Web 控制台本地开发与构建指南
+- **[deploy/qnap/README.md](deploy/qnap/README.md)** — NAS 常驻运行、独立 Docker 代理与可选公网反向隧道部署参考
+- **[docs/README.md](docs/README.md)** — 全部 25 篇设计规范与架构演进 RFC 分类索引
+
+---
+
+## 开源协议
+
+本项目基于 **[MIT License](LICENSE)** 开源。

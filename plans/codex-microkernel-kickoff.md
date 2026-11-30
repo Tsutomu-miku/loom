@@ -105,7 +105,7 @@ nas-hub/
 
 ### Step 6：验证与本地预览交付
 - 质量门禁全部通过：`pnpm typecheck`、`pnpm lint`、`pnpm test`（确保原有 M0/Web 测试全部通过 + 新增微内核/契约/双 Pack 启停/KV 隔离/UI 静态路径穿越防护测试）、`pnpm --filter @nas-hub/web build`。
-- 在 QNAP 局域网环境启动新版预览（`http://192.168.31.82:<port>/...`），通过真实浏览器核验：
+- 在 QNAP 局域网环境启动新版预览（`http://192.0.2.10:<port>/...`），通过真实浏览器核验：
   1. 同时开启 `pack-nas` + `pack-subscriptions` 时，顶栏有 NAS 胶囊、侧栏同时有「订阅账单」与 Docker 工具；
   2. 在「Plugins」页关闭 `pack-nas` → 顶栏 NAS 胶囊与 Docker 工具即时消失，工作台变为纯净个人订阅面板；
   3. 在「订阅账单」页新增一条订阅并在 Capabilities / CLI 中调用 `subscriptions.summary` 拿到实时汇总；

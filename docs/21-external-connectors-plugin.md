@@ -56,7 +56,7 @@ flowchart LR
 
 ## 三、直连传输与网络连通性设计（QNAP 实机关键踩坑预防）
 
-> **实机关键发现**：QNAP 的 `debian-runtime` 容器设置了 `NODE_USE_ENV_PROXY=1` 与 `HTTP_PROXY=http://mihomo:7890`，而 Node 24 内置 `fetch` 对 `NO_PROXY=192.168.31.0/24` 这类 CIDR 匹配不生效，直接调 `fetch("http://192.168.31.82:...")` 会被错误转发给代理并报 `UND_ERR_SOCKET`！
+> **实机关键发现**：QNAP 的 `debian-runtime` 容器设置了 `NODE_USE_ENV_PROXY=1` 与 `HTTP_PROXY=http://mihomo:7890`，而 Node 24 内置 `fetch` 对 `NO_PROXY=192.0.2.0/24` 这类 CIDR 匹配不生效，直接调 `fetch("http://192.0.2.10:...")` 会被错误转发给代理并报 `UND_ERR_SOCKET`！
 > 同时，`debian-runtime` 当前挂在 `mihomo_default` 网络（可直接访问 `http://mihomo:9090`），而 `qBittorrent` / `Jellyfin` / `MoviePilot` 挂在 `media_default` 网络，跨网桥直接访问宿主机 LAN 端口可能被 Docker 隔离规则拦截超时。
 
 因此 `connectors` 必须内置以下关键传输保障（`client.mjs`）：
@@ -64,7 +64,7 @@ flowchart LR
    - 使用 Node 原生 `node:http` / `node:https`（或显式无代理 `Agent`）发起连接器请求，**绝不受 `NODE_USE_ENV_PROXY=1` / `HTTP_PROXY` 劫持**；
    - 每个连接器提供可选开关 `useProxy`（默认 `false`），仅在用户明确需要经代理访问远程服务时才走代理；
 2. **`baseUrl`（API 地址）与 `webUrl`（浏览器界面地址）分离**：
-   - 例如 Mihomo：容器内 API 填 `http://mihomo:9090`，浏览器打开地址填 `http://192.168.31.82:5301`（Yacd）；
+   - 例如 Mihomo：容器内 API 填 `http://mihomo:9090`，浏览器打开地址填 `http://192.0.2.10:5301`（Yacd）；
    - 未填 `webUrl` 时默认沿用 `baseUrl`；严格校验两者只允许 `http:` / `https:` 且不含内嵌 `username:password`；
 3. **清晰的连通性诊断**：
    - `[测试连接]` 按钮返回精准状态、延迟（`ms`）、目标版本信息；若遇到超时/不可达，给出清晰的排查提示（例如提示检查目标是否与 Loom 运行环境网络互通，或使用同网段/容器内地址），绝不展示晦涩报错。
@@ -190,11 +190,11 @@ export interface ConnectorRecord {
      - 直连传输层绕过 `HTTP_PROXY` 测试与 SSRF/URL/路径穿越/凭据脱敏测试；
      - 4 个专用驱动（`qbittorrent` 含 Cookie 重登与拒 delete、`jellyfin`、`mihomo` 含代理组切换校验、`moviepilot` 含 Token & JWT 登录及子接口 404 降级）+ `custom-http` 声明式读写端点完整单测；
      - 动态 `registerSummary()` 联动与离线告警（连续 2 次确认 + 30m 冷却）测试。
-2. **QNAP 实机安全验收（`http://192.168.31.82:3081/`，严守 `nas-ops` 红线）**：
+2. **QNAP 实机安全验收（`http://192.0.2.10:3081/`，严守 `nas-ops` 红线）**：
    - **绝不动线上 `media`、`music`、`mihomo`、`debian-runtime` 等任何容器及其网络配置**；
    - 备份常驻工作台 `profile.yaml` 与 SQLite；升级 `loom` 至最新 `main`，从 `loom-plugins` 安装 **`connectors`**；
    - **实机真实连通验证**：
-     - 添加 **Mihomo** 连接器（API `http://mihomo:9090`，原版 UI `http://192.168.31.82:5301`，仅只读检测，**绝不切换或修改用户线上正在用的代理节点！**），验证直连绕过 `HTTP_PROXY` 成功连通并读到真实版本、代理组与节点；
+     - 添加 **Mihomo** 连接器（API `http://mihomo:9090`，原版 UI `http://192.0.2.10:5301`，仅只读检测，**绝不切换或修改用户线上正在用的代理节点！**），验证直连绕过 `HTTP_PROXY` 成功连通并读到真实版本、代理组与节点；
      - 验证该 Mihomo 连接器自动出现在 **NAS 看板** 的「Loom 生态态势」卡片网格中（实时展示当前代理组与节点！）；
      - 在 **`loom-bot`** 中用真实引擎经 `loom mcp` 调用 `connectors.list` 与 `connectors.mihomo_proxies`（纯只读），实证 Bot 已能透明感知并查询外部 NAS 工具；
      - 用本机受控 mock 验证 `qBittorrent` / `Jellyfin` / `MoviePilot` / `custom-http` 完整交互与清理临时测试连接器，并在交付评论中如实说明：`media_default` 网桥下的 qBit / Jellyfin / MoviePilot 如需从 `debian-runtime` 内直连，需用户决定是否允许互通网络（绝不擅自改容器网络！）；

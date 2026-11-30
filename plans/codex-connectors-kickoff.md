@@ -51,10 +51,10 @@
 - 在 `loom-plugins` 补齐全面测试：直连绕过 `HTTP_PROXY`、URL/路径/脱敏安全、5 个驱动完整 mock 行为（含 qBit Cookie 重登与拒 delete、Mihomo 非 Selector 拦截、MoviePilot JWT 续期与 404 降级、custom-http 读写风险隔离与拒 DELETE）、动态摘要卡注册与离线冷却告警；
 - 在 `loom` 与 `loom-plugins` 均通过 `typecheck / lint / test / build` 并合入各自 `main`。
 
-### Step 5：QNAP 常驻工作台上线与实机只读闭环验收（`http://192.168.31.82:3081/`）
+### Step 5：QNAP 常驻工作台上线与实机只读闭环验收（`http://192.0.2.10:3081/`）
 1. 备份常驻工作台 `profile.yaml` 与 SQLite；升级 `loom` 至最新 `main`，通过页面从 `loom-plugins` 安装 **`connectors`**；
 2. **实机安全验证（绝不动线上容器与网络、绝不切换用户代理节点）**：
-   - 接入实机 **Mihomo** 连接器（API `http://mihomo:9090`，原版 UI `http://192.168.31.82:5301`，如 Mihomo 未设 secret 则留空，若有 secret 则仅在容器内安全核对绝不打印），点击 `[测试连接]` 实证直连绕过 `HTTP_PROXY` 返回真实版本与延迟；
+   - 接入实机 **Mihomo** 连接器（API `http://mihomo:9090`，原版 UI `http://192.0.2.10:5301`，如 Mihomo 未设 secret 则留空，若有 secret 则仅在容器内安全核对绝不打印），点击 `[测试连接]` 实证直连绕过 `HTTP_PROXY` 返回真实版本与延迟；
    - 打开 **NAS 看板（`/p/nas-dashboard`）**，实证生态态势区已自动动态出现 **Mihomo** 实时摘要卡（显示当前代理组、节点与活跃连接数）；
    - 在 **Loom Bot** 中用真实引擎经 `loom mcp` 调用 `connectors.list` 与 `connectors.mihomo_proxies`（纯只读），实证 Bot 能准确回报当前外部连接器与代理状态；
    - 核对已有业务数据无损，线上 `media`/`music`/`mihomo`/`debian-runtime` 容器 ID、网络与启动时间完全一致；

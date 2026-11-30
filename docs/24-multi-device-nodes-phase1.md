@@ -169,7 +169,7 @@ CREATE TABLE nodes (
      - 远程 `risk: "confirm"` 动作在中心进入 `pending_approval`、管理员批准后才派发边缘执行并流式回传 `action.log`；
      - 远程插件 UI 模块与 API 经 `/api/v1/nodes/:nodeId/p/:pluginId/...` 透明透传，且中心管理员 `Authorization` 绝不透传给边缘；
      - 边缘断线触发 `core.node.offline` 且进行中远程任务标为 `failed (node_disconnected)`，重连后自动恢复并触发 `core.node.online`。
-2. **QNAP 常驻工作台实机双进程闭环验收（`http://192.168.31.82:3081/`，绝不动线上 `media`/`music`/`mihomo` 容器）**：
+2. **QNAP 常驻工作台实机双进程闭环验收（`http://192.0.2.10:3081/`，绝不动线上 `media`/`music`/`mihomo` 容器）**：
    - 备份 `profile.yaml` 与全部 SQLite 后升级工作台至最新 `loom`；
    - 在「设备管理」创建一个临时演练节点（如 `edge-demo`），在 `debian-runtime` 内拉起独立临时 **`loom node`** 进程（挂载独立临时目录与只读插件）反向连回中心：
      - 核验「设备管理」实时显示 `local` + `edge-demo` 在线绿点与延迟；

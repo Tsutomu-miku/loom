@@ -90,7 +90,7 @@
 
 ---
 
-## 3. QNAP 常驻工作台实机升级与验收（`http://192.168.31.82:3081/`）
+## 3. QNAP 常驻工作台实机升级与验收（`http://192.0.2.10:3081/`）
 
 1. 备份现有 `profile.yaml` 与 SQLite 数据库；升级常驻工作台到 `Tsutomu-miku/loom` 最新 `main`；
 2. 将 `profile.yaml` 中既有 `docker-manager`、`nas-status`、`subscriptions` 的来源平滑切换至 `https://github.com/Tsutomu-miku/loom-plugins.git`（校验原有订阅数据、Docker 设置与 `nas-docker-agent` 连通性 100% 完好）；

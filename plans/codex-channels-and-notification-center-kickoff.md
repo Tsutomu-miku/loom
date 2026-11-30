@@ -63,7 +63,7 @@
   - 验证 `channel-weixin` 与 `channel-qq` 模拟收到入站消息时正确触发 `channel.message.received` 内核事件；
 - 将 `loom` 与 `loom-plugins` 推送并合入 `main`。
 
-### Step 5：QNAP 常驻工作台无缝迁移与实机视觉验收（`http://192.168.31.82:3081/`）
+### Step 5：QNAP 常驻工作台无缝迁移与实机视觉验收（`http://192.0.2.10:3081/`）
 1. 备份当前 `profile.yaml` 与 SQLite；升级常驻工作台到 `Tsutomu-miku/loom` 最新 `main`；
 2. 卸载旧 `notifier` 插件，通过页面「+ 添加插件」从 `https://github.com/Tsutomu-miku/loom-plugins` 勾选安装 **`notification-center`**、**`channel-weixin`**、**`channel-qq`**、**`channel-webhook`**（核验已有 `docker-manager`、`subscriptions`、`task-board` 数据与线上 `media`/`music`/`mihomo` 容器完全无损）；
 3. 实机端到端验证：

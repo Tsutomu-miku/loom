@@ -1,73 +1,54 @@
-# `control-plane/` — 控制面核心
+# `control-plane/` — Loom 控制面核心
 
-控制面会优先使用 `LOOM_*`，同时兼容旧的 `NASHUB_*` 环境变量。
+本目录承载 **Loom** 的后端控制面、微内核插件宿主、多设备 `NodeRegistry` / `loom node` 守护进程、stdio MCP Server 与 CLI。
 
-本目录承载 `nas-hub` 的后端控制面、MCP Server 与 `nas-hub` CLI。
+控制面环境变量优先读取 `LOOM_*`，同时向后兼容 `NASHUB_*`。完整架构设计请参阅 [`ARCHITECTURE.md`](../ARCHITECTURE.md)。
 
-## 核心职责与模块边界
+## 核心模块
 
-详见 [`docs/02-architecture.md`](../docs/02-architecture.md) 与 [`plans/codex-kickoff.md`](../plans/codex-kickoff.md)：
+- `src/api.ts` / `src/hub.ts`：Fastify HTTP/SSE 服务、Bearer 鉴权、目录聚合、执行调度、审批流与临时 MCP Bridge
+- `src/contracts.ts` / `src/registry.ts` / `src/runner.ts`：JSON Schema（Ajv Draft 2020-12）校验、能力注册表、子进程与 Host Action 执行器、`concurrency_key` 互斥与 NDJSON 日志流
+- `src/store.ts` / `src/secrets.ts`：SQLite（WAL 模式）存储、版本化迁移、`AES-256-GCM` 插件加密 KV 与凭据脱敏器
+- `src/kernel/`：微内核与六大总线（`actions`、`routes / ui slots`、`kv`、`events`、`engines`、`channels`、`summaries`）以及 GitHub URL 源码解析与插件安装器
+- `src/nodes/`：单中心多 Daemon 反向 WSS 隧道、节点管理、远程插件编排与跨设备 `actions` / `http` / `engines` / `summaries` 透明路由
+- `src/mcp.ts` / `src/cli.ts`：基于 `@modelcontextprotocol/sdk` 的两级发现 MCP Server 与对等 CLI
 
-- `src/contracts/`：加载并编译 `../specs/*.schema.json`（Ajv Draft 2020-12）
-- `src/registry/`：扫描 `../tools/`，校验 `manifest.yaml`，维护健康状态与 `catalog_list` / `describe_action`
-- `src/policy/`：Token 鉴权（Human vs Agent）、`risk`（`read` / `write` / `confirm`）裁决与审批队列
-- `src/runner/`：Script / HTTP 执行器、入参校验、互斥锁（`concurrency_key`）、超时强杀、日志脱敏与流式落盘
-- `src/scheduler/`（M1）：持久化 Cron 调度器
-- `src/notify/`（M1）：统一通知网关与路由/投递历史
-- `src/events/`（M3）：轻量内部事件总线与防环路触发器
-- `src/api/`：REST + SSE 接口
-- `src/mcp/`：基于 `@modelcontextprotocol/sdk` 的两级发现 MCP Server
-- `src/cli/`：与 MCP 严格对等的 `nas-hub` CLI（支持 `--json`）
-- `src/db/`：SQLite（WAL 模式）与显式版本化 SQL 迁移
-
-## 实施入口
-
-请严格从 **M0** 开始实施，先跑通契约校验、Runner、Policy/Approval 与 MCP/CLI 测试，详见 [`docs/08-roadmap-and-milestones.md`](../docs/08-roadmap-and-milestones.md)。
-
-## M0 运行与配置
-
-默认使用 Linux 子进程、SQLite WAL 和本地 NDJSON 日志。每个数据目录由一个控制面实例占用。使用最小权限的 OS 用户运行服务，保持工具目录由管理员维护。脚本在该用户权限下运行，安装或更新工具前先审阅执行命令、辅助脚本和干跑逻辑。
+## 运行配置（环境变量）
 
 | 环境变量 | 用途 |
 | --- | --- |
-| `LOOM_ADMIN_TOKEN` | 管理员 Token。使用随机值，至少 24 个可打印非空格 ASCII 字符。 |
-| `LOOM_AGENTS` | Agent 凭据 JSON 数组，每项含 `name` 和 `token`，可选 `tools`、`tags` 白名单及 `allow_write`。两个白名单同时配置时取交集。 |
+| `LOOM_ADMIN_TOKEN` | 管理员 Token，建议使用随机值（至少 24 个可打印非空格 ASCII 字符）。 |
+| `LOOM_AGENTS` | Agent 凭据 JSON 数组，每项含 `name`、`token`，可选 `tools`、`tags` 白名单与 `allow_write`。 |
 | `LOOM_HOST` / `LOOM_PORT` | HTTP 监听地址和端口，默认 `127.0.0.1:3080`。 |
-| `LOOM_TOOLS_DIR` | 工具目录，默认仓库下的 `tools/`。 |
-| `LOOM_DATA_DIR` | 数据目录，默认仓库下的 `data/`。 |
-| `LOOM_PROFILE_FILE` | 可选的本地 Profile 路径。相对插件包路径以 Profile 所在目录为基准。 |
-| `LOOM_TOOL_CONFIG_FILE` | 由管理员维护的私有 JSON 文件路径，按工具 ID 配置，执行前按 `config_schema` 校验。 |
-| `LOOM_MOCK` | 设为 `1` 时传给工具，用于离线冒烟和 CI。 |
-| `LOOM_API_URL` / `LOOM_TOKEN` | CLI 与 MCP 连接的 HTTP 地址与调用者 Token。 |
+| `LOOM_DATA_DIR` | 持久化数据目录（SQLite、加密密钥、运行日志、已装插件与 `profile.yaml`），默认 `data/`。 |
+| `LOOM_TOOLS_DIR` | 静态脚本工具目录，默认 `tools/`。 |
+| `LOOM_PROFILE_FILE` | 可选的本地 Profile 路径；相对插件包路径以 Profile 所在目录为基准。 |
+| `LOOM_TOOL_CONFIG_FILE` | 私有工具配置 JSON 文件路径，按工具 ID 配置并在执行前按 `config_schema` 校验。 |
+| `LOOM_NODE_NAME` | 本机中心节点在多设备视图中的显示名称（默认取 `os.hostname()`）。 |
+| `LOOM_MOCK` | 设为 `1` 时启用离线模拟模式，用于本地冒烟测试与 CI。 |
+| `LOOM_API_URL` / `LOOM_TOKEN` | CLI 与 MCP 连接控制面的地址与调用者 Token。 |
+| `LOOM_HUB_URL` / `LOOM_NODE_TOKEN` / `LOOM_NODE_TOKEN_FILE` | `loom node` 守护进程连接中心的地址与节点令牌配置。 |
 
-生产运行时由容器或服务管理器终止控制面及其所有子进程后再重启。
-服务从启动配置同步 Token 哈希，更新配置后重启即可轮换或撤销。新工具放在 `tools/<tool-id>/`，由管理员运行 `nas-hub reload` 加载。外部接入时通过私有网络和带 TLS 的反向代理传递 Bearer Token。
+## 核心 HTTP & WebSocket 接口
 
-`confirm` 的正式调用会持久化为 `pending_approval`，管理员使用 `nas-hub runs list --status pending_approval` 查看队列，并用 `nas-hub approve <run_id>` 或 `nas-hub reject <run_id>` 裁决。同一动作可按清单声明启用 `dry_run`；执行器把标志交给已审阅的脚本。审批记录绑定工具目录内容和工具配置。重启后保留待审批单，已在执行或排队的任务记为失败，供管理员核对后重新提交。备份时同时保留 SQLite 和 `data/db/run-key`，并限制备份访问权限。
-
-### HTTP 接口
-
-除 `GET /health` 外均使用 `Authorization: Bearer <token>`。
+除 `GET /health` 与签名 Webhook 外，均需通过 `Authorization: Bearer <token>` 鉴权。
 
 | 方法和路径 | 用途 |
 | --- | --- |
-| `GET /api/v1/catalog` | 查询摘要，参数为 `tag`、`kind`、`keyword`、`enabled`。 |
-| `GET /api/v1/actions/:fqn` | 返回动作契约。 |
-| `POST /api/v1/actions/:fqn/invoke` | 提交 `input`、`dry_run`、`reason`，返回 HTTP 202 和运行单。 |
-| `GET /api/v1/runs` | 查询可见记录，支持 `tool`、`action`、`status`、`limit`、`offset`。 |
-| `GET /api/v1/runs/:run_id` | 查询单次运行，`logs=true` 时包含日志尾部或请求的页。 |
-| `GET /api/v1/runs/:run_id/logs` | SSE 日志。以 `Last-Event-ID` 或 `from` 续读，终态发出 `status` 事件。 |
-| `POST /api/v1/drafts/validate` | 校验请求体中 `manifest` 字段包含的 YAML 文本。 |
-| `POST /api/v1/approvals/:run_id/approve` 或 `/reject` | 管理员审批。 |
-| `POST /api/v1/catalog/reload` | 管理员重新扫描本地清单。 |
-| `GET /api/v1/ui/manifest` | 读取 Profile 和活跃 UI Slot。 |
-| `GET /api/v1/packs`、`GET /api/v1/plugins` | 查看启停状态和加载错误。 |
-| `POST /api/v1/packs/:id/toggle`、`POST /api/v1/plugins/:id/toggle` | 管理员提交 `{ "enabled": true }` 或 `false`。 |
-| `POST /api/v1/plugins/reload` | 管理员重新加载 Profile。 |
-| `/api/v1/p/:pluginId/*` | 派发插件路由，默认要求管理员。浏览器用短期 Cookie 加载该插件声明的 UI 资产。 |
+| `GET /api/v1/catalog` | 聚合查询本机与在线远程设备的能力目录（支持 `node_id`、`tag`、`kind`、`keyword`、`enabled`）。 |
+| `GET /api/v1/actions/:fqn` | 查询指定 Action 的完整 Schema 契约与 Skills 指南（支持 `?node_id=`）。 |
+| `POST /api/v1/actions/:fqn/invoke` | 提交执行请求（支持 `input`、`dry_run`、`confirmed`、`node_id`），返回 `202` 与运行记录。 |
+| `GET /api/v1/runs` / `GET /api/v1/runs/:run_id` | 查询运行历史与单次运行详情（`logs=true` 附带分页日志）。 |
+| `GET /api/v1/runs/:run_id/logs` | SSE 实时日志流，支持 `Last-Event-ID` 或 `from` 断点续读。 |
+| `POST /api/v1/approvals/:run_id/approve` 或 `/reject` | 管理员审批或拒绝 `confirm` 级待执行请求。 |
+| `GET /api/v1/ui/manifest` / `GET /api/v1/nodes/manifests` | 获取本机及所有在线远程节点的 UI Manifest 与短期模块 Cookie。 |
+| `GET/POST/DELETE /api/v1/packs*`、`/api/v1/plugins*`、`/api/v1/sources/*` | 管理本机插件包、独立插件及 GitHub 源码检查/安装/更新/启停/卸载。 |
+| `GET/POST/PATCH/DELETE /api/v1/nodes*` | 节点注册、Token 轮换、在线状态查询、远程插件管理及 `/api/v1/nodes/:nodeId/p/:pluginId/*` 透传代理。 |
+| `WS /api/v1/nodes/connect` | 远程 `loom node` 守护进程出站反向 WebSocket 隧道入口。 |
+| `/api/v1/p/:pluginId/*` | 本机插件注册的 HTTP 路由与 ESM 静态界面资源。 |
 
-M0 支持 `command` 动作执行、脚本环境变量以及 stdio MCP。配置以私有运维文件形式提供，任务回调令牌随通知和事件接入实现。
+## 持久化与安全提示
 
-微内核同时运行进程内的 `host` 动作，继续复用目录、风控、队列、日志与运行记录。仅装配由管理员信任的本地代码。Host 插件与控制面共享 Node 进程，超时依靠插件响应 `AbortSignal`；L2 UI 模块与工作台同源。安装和卸载时应在代码中配对注册与清理。
-
-Pack 和插件启停会原子写入显式 Profile 或 `data/profile.yaml`。切换期间若仍有运行或插件请求，服务返回 HTTP 409，待其完成后可重试。SQLite 存储插件隔离的加密 KV，备份时保留现有 `data/db/run-key` 及 Profile。
+- 每个数据目录同一时间仅允许一个控制面实例持有 SQLite 文件锁（`data/db/instance.sqlite`）。
+- 备份时请一并妥善保存 `data/db/runs.sqlite`、`data/db/run-key` 与 `data/profile.yaml`，并限制备份文件权限。
+- 携带 `X-Forwarded-For` / `Forwarded` 的反向代理请求无法使用仅限本机回环 MCP 进程的临时 `loom_mcp_*` Token。

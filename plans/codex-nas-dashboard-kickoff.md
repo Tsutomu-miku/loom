@@ -71,7 +71,7 @@
   - 验证 `docker-manager` / `notification-center` / `subscriptions` 摘要卡；
 - 将 `loom` 与 `loom-plugins` 推送并合入 `main`。
 
-### Step 5：QNAP 常驻工作台上线与实机闭环验收（`http://192.168.31.82:3081/`）
+### Step 5：QNAP 常驻工作台上线与实机闭环验收（`http://192.0.2.10:3081/`）
 1. 备份常驻工作台 `profile.yaml` 与 SQLite；升级 `loom` 至最新 `main`，卸载旧 `nas-status`，更新 `docker-manager`、`notification-center`、`subscriptions` 并通过页面安装 **`nas-dashboard`**；
 2. **实机端到端验证（绝不动线上 `media`/`music`/`mihomo` 容器）**：
    - 核验顶栏实时挂件显示真实 CPU/内存/温度且点击直达 `/p/nas-dashboard`；

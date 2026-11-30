@@ -42,7 +42,7 @@
 
 ### Step 3：闭环排查并修复微信 iLink 二维码 + 通知中心迁移 `.lm-*`（`Tsutomu-miku/loom-plugins/plugins/notifier/`）
 1. **彻底定位并闭环修复微信二维码不显示问题**：
-   - 复现用户在 `http://192.168.31.82:3081/` 点击微信 iLink 扫码绑定时的真实请求、响应体、DOM 元素、Console 报错与网络状态（重点核查：iLink 接口返回的是 URL 还是图片、是否被 CSP 拦截、前端二维码渲染库/SVG/Canvas 是否正确生成可扫图形、暗色模式下是否有白色安静区背景 `padding: 12px; background: #ffffff; border-radius: 8px;`）；
+   - 复现用户在 `http://192.0.2.10:3081/` 点击微信 iLink 扫码绑定时的真实请求、响应体、DOM 元素、Console 报错与网络状态（重点核查：iLink 接口返回的是 URL 还是图片、是否被 CSP 拦截、前端二维码渲染库/SVG/Canvas 是否正确生成可扫图形、暗色模式下是否有白色安静区背景 `padding: 12px; background: #ffffff; border-radius: 8px;`）；
    - 确保打开弹窗后**稳定渲染出清晰、高对比度、手机微信可直接识别的真实二维码图片**（严禁仅显示链接文字），若拉取二维码失败则显示明确错误与「重新获取二维码」按钮。
 2. **全面迁移通知中心 UI 至 `.lm-*` 原语**：
    - 使用 `.lm-page`（左对齐铺满，去掉 `1040px` 居中黑边）、`.lm-page-head`（`16px` 标题）、`.lm-card`、`.lm-row`、`.lm-btn` / `.lm-btn-primary` / `.lm-btn-sm`、`.lm-check` / `.lm-check-row`（修复 3 个复选框错位粘连）、`.lm-dialog`（统一头部 `×` 关闭、底部右对齐按钮、统一遮罩）、`--bg-input` 规范输入框，大幅删减 `notifier/ui/style.css` 冗余代码。
