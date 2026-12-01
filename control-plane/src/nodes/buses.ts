@@ -36,6 +36,7 @@ export const modelList = z
 export const engineResult = z.object({
   ok: z.boolean(),
   text: z.string().max(2_000_000),
+  model: label.optional(),
   nativeSessionId: label.nullable().optional(),
   errorCode: label.optional(),
   errorMessage: label.optional(),
