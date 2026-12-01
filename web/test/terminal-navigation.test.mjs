@@ -44,8 +44,10 @@ test(
     });
     const context = await browser.newContext();
     await context.addInitScript((token) => {
-      if (window === top && location.protocol === "http:")
+      if (window === top && location.protocol === "http:") {
         sessionStorage.setItem("nas-hub:token", token);
+        localStorage.setItem("nas-hub:theme", "light");
+      }
     }, admin);
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
@@ -65,6 +67,10 @@ test(
       .frames()
       .find((candidate) => candidate.url().endsWith("/terminal-frame.html"));
     assert.ok(terminalFrame);
+    assert.equal(
+      await frame.locator("html").getAttribute("data-theme"),
+      "light",
+    );
     const terminalSocket = page.waitForEvent("websocket", {
       predicate: (socket) => socket.url().endsWith("/api/v1/terminal/connect"),
     });
@@ -85,11 +91,19 @@ test(
     await page.locator('a[href="/plugins"]').first().click();
     await page.waitForURL(origin + "/plugins");
     await page.locator(frameSelector).waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "切换深浅主题" }).click();
+    await page.locator(".locale-toggle").click();
+    await terminalFrame.waitForFunction(
+      () =>
+        document.documentElement.dataset.theme === "dark" &&
+        document.documentElement.lang === "en",
+    );
     await writeFile(release, "");
     await completed;
     assert.equal(socket.isClosed(), false);
     await page.locator('a[href="/terminal"]').first().click();
     await page.locator(frameSelector).waitFor({ state: "visible" });
+    await frame.getByText("Connected", { exact: true }).waitFor();
     assert.equal(
       page
         .frames()

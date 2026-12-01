@@ -15,7 +15,21 @@ const errors: Record<string, string> = {
   idle: "终端因空闲已关闭。",
 };
 
-export default function TerminalView({ api }: { api: Api }) {
+function terminalTheme(element: HTMLElement) {
+  const styles = getComputedStyle(element);
+  return {
+    background: styles.getPropertyValue("--terminal-background").trim(),
+    foreground: styles.getPropertyValue("--terminal-foreground").trim(),
+  };
+}
+
+export default function TerminalView({
+  api,
+  theme,
+}: {
+  api: Api;
+  theme: "light" | "dark";
+}) {
   const { t } = useLocale();
   const [targets, setTargets] = useState<TerminalTarget[]>();
   const [target, setTarget] = useState("");
@@ -25,6 +39,7 @@ export default function TerminalView({ api }: { api: Api }) {
   const [status, setStatus] = useState<string | number>("未连接");
   const [error, setError] = useState("");
   const host = useRef<HTMLDivElement>(null);
+  const xterm = useRef<Terminal>(undefined);
   const disconnect = useRef<() => void>(undefined);
 
   useEffect(() => {
@@ -53,9 +68,10 @@ export default function TerminalView({ api }: { api: Api }) {
       cursorBlink: true,
       scrollback: 2000,
       fontFamily: 'ui-monospace, "Cascadia Code", Consolas, monospace',
-      theme: { background: "#111114", foreground: "#f0f0f1" },
+      theme: terminalTheme(element),
       disableStdin: true,
     });
+    xterm.current = terminal;
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(element);
@@ -140,6 +156,7 @@ export default function TerminalView({ api }: { api: Api }) {
     return () => {
       ended = true;
       disconnect.current = undefined;
+      xterm.current = undefined;
       controller.abort();
       socket?.close();
       observer.disconnect();
@@ -149,6 +166,10 @@ export default function TerminalView({ api }: { api: Api }) {
       terminal.dispose();
     };
   }, [api, selection]);
+  useEffect(() => {
+    if (xterm.current && host.current)
+      xterm.current.options.theme = terminalTheme(host.current);
+  }, [theme]);
 
   return (
     <section className="terminal-workspace" aria-label={t("终端")}>

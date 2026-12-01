@@ -18,7 +18,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { AuthGate, storeToken } from "./auth";
 import { LoomBrand } from "./brand";
@@ -208,6 +208,24 @@ function Workbench({
   const [logRevision, setLogRevision] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
   const [visitedFrames, setVisitedFrames] = useState<string[]>([]);
+  const builtinFrames = useRef(new Map<string, HTMLIFrameElement>());
+  const syncBuiltinFrame = useCallback(
+    (frame: HTMLIFrameElement) => {
+      frame.contentWindow?.postMessage(
+        {
+          type: "loom:builtin-session",
+          token: session.token,
+          theme,
+          locale,
+        },
+        location.origin,
+      );
+    },
+    [session.token, theme, locale],
+  );
+  useEffect(() => {
+    for (const frame of builtinFrames.current.values()) syncBuiltinFrame(frame);
+  }, [syncBuiltinFrame]);
   const [confirmation, setConfirmation] = useState<Json>();
   const [health, setHealth] = useState<boolean>();
   const notify = useCallback((message: string) => setToast(message), []);
@@ -1089,15 +1107,11 @@ function Workbench({
                     className="plugin-frame plugin-frame--builtin"
                     hidden={url !== activeFrame}
                     referrerPolicy="no-referrer"
-                    onLoad={(event) =>
-                      event.currentTarget.contentWindow?.postMessage(
-                        {
-                          type: "loom:builtin-session",
-                          token: session.token,
-                        },
-                        location.origin,
-                      )
-                    }
+                    ref={(frame) => {
+                      if (frame) builtinFrames.current.set(url, frame);
+                      else builtinFrames.current.delete(url);
+                    }}
+                    onLoad={(event) => syncBuiltinFrame(event.currentTarget)}
                   />
                 );
               })}
