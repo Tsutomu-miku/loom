@@ -39,6 +39,7 @@ export interface Run {
   status: Status;
   risk: Risk;
   actor: string;
+  trigger?: Invocation["trigger"];
   dry_run: boolean;
   created_at: string;
   started_at: string | null;
@@ -313,7 +314,13 @@ export class Store {
   }
 
   start(runId: string) {
-    this.update({ ...this.get(runId)!, status: "running", started_at: now() });
+    const run: Run = {
+      ...this.get(runId)!,
+      status: "running",
+      started_at: now(),
+    };
+    this.update(run);
+    return run;
   }
 
   finish(
@@ -321,7 +328,14 @@ export class Store {
     status: "failed" | "succeeded" | "timed_out",
     result: Result,
   ) {
-    this.update({ ...this.get(runId)!, status, result, finished_at: now() });
+    const run: Run = {
+      ...this.get(runId)!,
+      status,
+      result,
+      finished_at: now(),
+    };
+    this.update(run);
+    return run;
   }
 
   private update(run: Run) {

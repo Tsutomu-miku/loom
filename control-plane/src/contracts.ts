@@ -45,7 +45,7 @@ export interface Invocation {
   tool_id: string;
   action_id: string;
   dry_run: boolean;
-  trigger: "human" | "agent";
+  trigger: "human" | "agent" | "schedule";
   actor: string;
   reason?: string;
   input: JsonObject;

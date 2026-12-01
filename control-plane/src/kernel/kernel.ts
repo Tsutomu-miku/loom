@@ -122,6 +122,9 @@ export class Kernel {
     private readonly createBridge: import("./types.js").McpBridgeFactory,
     private readonly remoteBuses?: () =>
       ReturnType<ContributionRegistry["localBuses"]> | undefined,
+    private readonly runAccess?: (
+      owner: string,
+    ) => import("./types.js").PluginRunAccess,
   ) {
     this.installer = new PackInstaller(config.data, config);
   }
@@ -626,7 +629,11 @@ export class Kernel {
   ) {
     unique(profile.packs ?? []);
     unique(profile.plugins ?? []);
-    const graph = new ContributionRegistry(this.createBridge, this.remoteBuses);
+    const graph = new ContributionRegistry(
+      this.createBridge,
+      this.remoteBuses,
+      this.runAccess,
+    );
     const entries = new Map<string, PluginEntry>();
     const packs = new Map<string, PackEntry>();
     const tools = new Map<string, Tool>();

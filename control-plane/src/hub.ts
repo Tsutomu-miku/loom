@@ -4,6 +4,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { McpBridgeOptions } from "./kernel/types.js";
 import type { McpBridgeConfig } from "./kernel/types.js";
+import type { PluginRunAccess } from "./kernel/types.js";
 import type { McpRelay } from "./nodes/buses.js";
 import { remoteBuses } from "./nodes/remote-buses.js";
 import { isDeepStrictEqual } from "node:util";
@@ -83,6 +84,7 @@ export class Hub {
       this.redact,
       (id, options) => this.createMcpBridge(id, options),
       () => this.buses,
+      (id) => this.pluginRunAccess(id),
     );
     this.nodes = new NodeRegistry(
       this.store.nodes,
@@ -98,6 +100,45 @@ export class Hub {
   }
 
   private readonly buses: ReturnType<typeof remoteBuses>;
+
+  private pluginRunAccess(id: string): PluginRunAccess {
+    const identity: Identity = { role: "agent", actor: "agent:plugin:" + id };
+    return {
+      actions: {
+        catalog: (filters = {}) => this.catalog(identity, filters),
+        describe: (fqn, nodeId) => this.describe(identity, fqn, nodeId),
+        validate: (fqn, input, nodeId) => {
+          const target = this.find(identity, fqn, nodeId);
+          this.runnable(target.tool.status, target.action);
+          const schema = target.action.input_schema;
+          const redact = new Redactor([
+            ...this.secrets,
+            ...(target.tool.secrets ?? []),
+            ...secretValues(schema, input),
+          ]);
+          this.validateInput(schema, structuredClone(input), redact);
+        },
+        invoke: ({
+          fqn,
+          node_id,
+          input,
+          dry_run = false,
+          allowWrite,
+          trigger,
+          reason,
+        }) =>
+          this.invoke(
+            { ...identity, allow_write: allowWrite === true },
+            { fqn, node_id, input, dry_run, reason },
+            trigger === "schedule" ? "schedule" : undefined,
+          ),
+      },
+      runs: {
+        get: (runId) => this.get(identity, runId),
+        reject: (runId) => this.decide(identity, runId, false),
+      },
+    };
+  }
 
   private authorizeNodeMcp(bridge: McpBridgeConfig): McpRelay | undefined {
     const url = this.loopbackUrl();
@@ -302,6 +343,7 @@ export class Hub {
       confirmed?: boolean;
       reason?: string;
     },
+    trigger?: "schedule",
   ) {
     if (this.shutdown.signal.aborted)
       throw new HubError(503, "Control plane is stopping");
@@ -330,13 +372,7 @@ export class Hub {
       ...secretValues(action.input_schema, input),
     ];
     const redact = new Redactor(secrets);
-    const errors = validateValue(action.input_schema, input);
-    if (errors.length)
-      throw new HubError(
-        422,
-        "Invalid action input",
-        errors.map((error) => redact.text(error)),
-      );
+    this.validateInput(action.input_schema, input, redact);
     secrets.push(...secretValues(action.input_schema, input));
     const publicRedactor = new Redactor(secrets);
     const invocation: Invocation = {
@@ -344,7 +380,7 @@ export class Hub {
       tool_id: manifest.id,
       action_id: action.id,
       actor: identity.actor,
-      trigger: identity.role === "agent" ? "agent" : "human",
+      trigger: trigger ?? (identity.role === "agent" ? "agent" : "human"),
       input,
       dry_run: request.dry_run,
       reason: request.reason,
@@ -378,6 +414,7 @@ export class Hub {
       status,
       risk: action.risk,
       actor: identity.actor,
+      trigger: invocation.trigger,
       dry_run: request.dry_run,
       created_at: new Date().toISOString(),
       started_at: null,
@@ -394,9 +431,10 @@ export class Hub {
       { invocation, revision, config, mock: this.config.mock },
       run,
     );
+    this.publishRunEvent("core.run.updated", run);
     if (status === "queued")
       this.enqueue(target, revision, invocation, config, secrets, lock);
-    else this.publishRunEvent("core.approval.requested", invocation, status);
+    else this.publishRunEvent("core.approval.requested", run);
     return run;
   }
 
@@ -404,7 +442,12 @@ export class Hub {
     const run = this.get(identity, runId);
     if (run.status !== "pending_approval")
       throw new HubError(409, "Run is not awaiting approval");
-    if (!approve) return this.store.decide(run, identity.actor, false);
+    if (!approve) {
+      const rejected = this.store.decide(run, identity.actor, false);
+      this.publishRunEvent("core.approval.decided", rejected);
+      this.publishRunEvent("core.run.updated", rejected);
+      return rejected;
+    }
     if (this.shutdown.signal.aborted)
       throw new HubError(503, "Control plane is stopping");
     if (this.changing) throw new HubError(409, "Plugins are reloading");
@@ -430,6 +473,8 @@ export class Hub {
     const lock = this.lockKey(action, invocation.input, target.node_id);
     this.ensureAvailable(action, lock);
     const updated = this.store.decide(run, identity.actor, true);
+    this.publishRunEvent("core.approval.decided", updated);
+    this.publishRunEvent("core.run.updated", updated);
     const secrets = [
       ...this.secrets,
       ...(tool.secrets ?? []),
@@ -604,16 +649,28 @@ export class Hub {
     }
   }
 
-  private publishRunEvent(
-    type: string,
-    invocation: Invocation,
-    status: string,
+  private validateInput(
+    schema: JsonObject | undefined,
+    input: JsonObject,
+    redact: Redactor,
   ) {
+    const errors = validateValue(schema, input);
+    if (errors.length)
+      throw new HubError(
+        422,
+        "Invalid action input",
+        errors.map((error) => redact.text(error)),
+      );
+  }
+
+  private publishRunEvent(type: string, run: Run) {
     void this.kernel
       .emitSystemEvent(type, {
-        run_id: invocation.run_id,
-        action: invocation.tool_id + "." + invocation.action_id,
-        status,
+        run_id: run.run_id,
+        action: run.action,
+        status: run.status,
+        actor: run.actor,
+        ...(run.trigger && { trigger: run.trigger }),
       })
       .catch(() => console.warn("Unable to broadcast run event", type));
   }
@@ -719,7 +776,10 @@ export class Hub {
     const reply = await target.link.invoke(
       invocation.tool_id + "." + invocation.action_id,
       revision,
-      invocation,
+      // Nodes on the original protocol accept only the human and agent triggers.
+      invocation.trigger === "schedule"
+        ? { ...invocation, trigger: "agent" }
+        : invocation,
       target.action,
       this.shutdown.signal,
       (stream, message) => {
@@ -787,9 +847,9 @@ export class Hub {
     ) => {
       if (settled) return;
       settled = true;
-      this.store.finish(invocation.run_id, status, result);
-      if (status !== "succeeded")
-        this.publishRunEvent("core.run.failed", invocation, status);
+      const run = this.store.finish(invocation.run_id, status, result);
+      this.publishRunEvent("core.run.updated", run);
+      if (status !== "succeeded") this.publishRunEvent("core.run.failed", run);
     };
     const lost = () =>
       finish("failed", { ok: false, summary: "node_disconnected" });
@@ -800,7 +860,10 @@ export class Hub {
         if (settled) return;
         if (this.targetRevision(target) !== revision)
           throw Error("Tool package changed");
-        this.store.start(invocation.run_id);
+        this.publishRunEvent(
+          "core.run.updated",
+          this.store.start(invocation.run_id),
+        );
         const { status, result } = link
           ? await this.executeRemote(
               { ...target, link },

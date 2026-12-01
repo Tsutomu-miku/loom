@@ -119,6 +119,7 @@ export interface ChannelRegistration {
    - `list(): ChannelDescriptor[]` — 返回所有实时已注册渠道及最新状态；
    - `get(channelId: string): ChannelDescriptor | undefined`；
    - `send(channelId: string, message: ChannelOutboundMessage): Promise<ChannelSendResult>` — 转发至目标渠道实现，统一记录耗时、捕获异常并用所属插件的 `Redactor` 脱敏错误文案；
+   - `setTyping(channelId, { conversationId, contextToken?, active }): Promise<boolean>` — 调用支持 `capabilities.typing` 的渠道设置会话输入态。渠道可实现可选的 `setTyping(update)`，常规消息继续通过 `send`。
    - `emitInbound(message: ChannelInboundMessage): Promise<void>` — 校验 `message.channelId` 归属于当前插件后，统一向内核事件总线发射标准事件 **`channel.message.received`**（`payload` 即 `ChannelInboundMessage`）。
 3. **升级 `NotifyMessage` 契约（100% 向后兼容）**：
    - 新增可选字段：`category?: string`（如 `"ops"` | `"ai"` | `"billing"` | `"approval"` | `"system"`，未传时兼容回退 `topic`）、`groupKey?: string`（用于收件箱聚合折叠）、`source?: string`；

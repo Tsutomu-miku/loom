@@ -16,6 +16,7 @@ import type {
   PluginManifest,
   HostHandler,
   PluginRouteDefinition,
+  PluginRunAccess,
   UiSlot,
 } from "./types.js";
 
@@ -68,6 +69,7 @@ export class ContributionRegistry {
           summaries: import("./types.js").Summaries;
         }
       | undefined,
+    private readonly runAccess?: (owner: string) => PluginRunAccess,
   ) {
     this.engines = new EngineRegistry(() => remote?.()?.engines);
     this.summaries = new SummaryRegistry(() => remote?.()?.summaries);
@@ -102,12 +104,27 @@ export class ContributionRegistry {
       if (!registering || !record.active)
         throw new Error("Contributions must be registered during apply");
     };
+    const getRunAccess = () => {
+      if (!record.active || !this.runAccess)
+        throw new Error("Plugin action access is unavailable");
+      return this.runAccess(id);
+    };
     const ctx: PluginContext = {
       ...info,
       pluginId: id,
       packId: entry.pack_id,
       pluginDir: entry.directory,
       config: Object.freeze(structuredClone(entry.config)),
+      actions: {
+        catalog: (filters) => getRunAccess().actions.catalog(filters),
+        describe: (...args) => getRunAccess().actions.describe(...args),
+        validate: (...args) => getRunAccess().actions.validate(...args),
+        invoke: (request) => getRunAccess().actions.invoke(request),
+      },
+      runs: {
+        get: (runId) => getRunAccess().runs.get(runId),
+        reject: (runId) => getRunAccess().runs.reject(runId),
+      },
       createMcpBridge: (options) => {
         if (!record.active || !this.createBridge)
           throw new Error("MCP bridge is unavailable");

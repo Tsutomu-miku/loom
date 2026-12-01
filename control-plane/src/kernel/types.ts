@@ -1,6 +1,8 @@
 import type { Readable } from "node:stream";
 import type { Action, Invocation, JsonObject, Result } from "../contracts.js";
-import type { Identity } from "../store.js";
+import type { Hub } from "../hub.js";
+import type { CatalogFilters } from "../registry.js";
+import type { Identity, Run } from "../store.js";
 import type { ScopedKvStore } from "./kv.js";
 
 export const slotNames = [
@@ -129,6 +131,12 @@ export interface ChannelCapabilities {
   send: boolean;
   receive: boolean;
   interactive?: boolean;
+  typing?: boolean;
+}
+export interface ChannelTyping {
+  conversationId: string;
+  contextToken?: string;
+  active: boolean;
 }
 export interface ChannelDescriptor {
   id: string;
@@ -177,6 +185,7 @@ export interface ChannelRegistration {
     "status" | "statusDetail" | "receiveEnabled"
   >;
   send(message: ChannelOutboundMessage): Promise<ChannelSendResult>;
+  setTyping?(update: ChannelTyping): Promise<void>;
   /** Extra values to redact, scoped to this registration and its lifetime. */
   secrets?: readonly string[];
 }
@@ -184,6 +193,7 @@ export interface Channels {
   list(): ChannelDescriptor[];
   get(id: string): ChannelDescriptor | undefined;
   send(id: string, message: ChannelOutboundMessage): Promise<ChannelSendResult>;
+  setTyping(id: string, update: ChannelTyping): Promise<boolean>;
   emitInbound(message: ChannelInboundMessage): Promise<void>;
 }
 export interface NotifyMessage {
@@ -351,6 +361,32 @@ export interface Engines {
   run(id: string, request: EngineRunRequest): Promise<EngineRunResult>;
 }
 
+export interface PluginActionRequest {
+  fqn: string;
+  node_id?: string;
+  input: JsonObject;
+  dry_run?: boolean;
+  allowWrite?: boolean;
+  trigger?: "agent" | "schedule";
+  reason?: string;
+}
+
+export interface PluginActions {
+  catalog(
+    filters?: CatalogFilters & { node_id?: string },
+  ): ReturnType<Hub["catalog"]>;
+  describe(fqn: string, nodeId?: string): ReturnType<Hub["describe"]>;
+  validate(fqn: string, input: JsonObject, nodeId?: string): void;
+  invoke(request: PluginActionRequest): Run;
+}
+
+export interface PluginRuns {
+  get(id: string): Run;
+  reject(id: string): Run;
+}
+
+export type PluginRunAccess = Pick<PluginContext, "actions" | "runs">;
+
 export interface PluginContext {
   readonly pluginId: string;
   readonly packId?: string;
@@ -366,6 +402,8 @@ export interface PluginContext {
   getService<T>(name: string): T | undefined;
   requireService<T>(name: string): T;
   createMcpBridge(options?: McpBridgeOptions): McpBridgeConfig;
+  readonly actions: PluginActions;
+  readonly runs: PluginRuns;
   readonly engines: Engines;
   registerEngine(registration: EngineRegistration): () => void;
   readonly channels: Channels;

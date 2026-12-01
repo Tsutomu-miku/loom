@@ -32,6 +32,10 @@ export class ChannelRegistry {
       typeof capabilities.receive !== "boolean" ||
       (capabilities.interactive !== undefined &&
         typeof capabilities.interactive !== "boolean") ||
+      (capabilities.typing !== undefined &&
+        typeof capabilities.typing !== "boolean") ||
+      (capabilities.typing === true &&
+        typeof registration.setTyping !== "function") ||
       typeof registration.getStatus !== "function" ||
       typeof registration.send !== "function"
     )
@@ -114,6 +118,26 @@ export class ChannelRegistry {
             error: redact.text(message).slice(0, 400),
             latencyMs: latency(),
           };
+        }
+      },
+      setTyping: async (id, update) => {
+        const entry = owner.active ? this.registered.get(id) : undefined;
+        if (
+          !entry?.registration.capabilities.typing ||
+          typeof update?.active !== "boolean" ||
+          typeof update.conversationId !== "string" ||
+          update.conversationId.length === 0 ||
+          update.conversationId.length > 512 ||
+          (update.contextToken !== undefined &&
+            (typeof update.contextToken !== "string" ||
+              update.contextToken.length > 4096))
+        )
+          return false;
+        try {
+          await entry.registration.setTyping?.(structuredClone(update));
+          return true;
+        } catch {
+          return false;
         }
       },
       emitInbound: async (message) => {
