@@ -35,7 +35,14 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { FormEvent } from "react";
 import { AuthGate, storeToken } from "./auth";
 import { LoomBrand } from "./brand";
@@ -162,7 +169,7 @@ function readTheme(): Theme {
 export default function App() {
   const [session, setSession] = useState<Session>();
   const [theme, setTheme] = useState<Theme>(readTheme);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
       localStorage.setItem(appThemeKey, theme);
