@@ -1,4 +1,5 @@
 import { Readable } from "node:stream";
+import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
@@ -7,7 +8,9 @@ import { z } from "zod";
 import type { Config } from "./config.js";
 import { Hub, HubError } from "./hub.js";
 import { registerPluginHttp } from "./kernel/http.js";
-import { registerTerminal } from "./terminal/http.js";
+import { Upgrades } from "./kernel/upgrades.js";
+import { registerPluginWebSockets } from "./kernel/websocket.js";
+import { nativePlugins } from "./plugins/native.js";
 import {
   catalogSchema,
   describeSchema,
@@ -56,11 +59,20 @@ export function createServer(config: Config, { edge = false } = {}) {
       throw new HubError(403, "Human administrator required");
     return actor;
   };
-  if (!edge)
-    hub.nodes.listen(
-      app.server,
-      registerTerminal(app, config, hub.nodes, identity),
-    );
+  if (!edge) {
+    const upgrades = new Upgrades(app.server);
+    hub.nodes.listen(upgrades);
+    for (const plugin of nativePlugins)
+      plugin.enable({
+        app,
+        config,
+        nodes: hub.nodes,
+        upgrades,
+        authenticate: identity,
+      });
+    registerPluginWebSockets(app, hub.kernel, upgrades, identity);
+    app.addHook("preClose", async () => upgrades.close());
+  }
 
   app.setErrorHandler((error, _, reply) => {
     if (error instanceof z.ZodError) {
@@ -89,17 +101,25 @@ export function createServer(config: Config, { edge = false } = {}) {
     return reply.code(500).send({ error: "Unexpected control plane error" });
   });
   if (config.web) {
+    const trustedDocuments = new Map(
+      (edge ? [] : nativePlugins).map(({ document }) => [
+        resolve(config.web!, document.path),
+        document,
+      ]),
+    );
     void app.register(fastifyStatic, {
       root: config.web,
       wildcard: false,
       index: false,
-      setHeaders(response) {
+      setHeaders(response, path) {
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Referrer-Policy", "no-referrer");
-        // xterm.js generates styles for cell layout and colors at runtime.
+        const document = trustedDocuments.get(resolve(path));
+        const style = document?.styleSources ?? "'self'";
+        const ancestors = document?.frameAncestors ?? "'none'";
         response.setHeader(
           "Content-Security-Policy",
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+          `default-src 'self'; script-src 'self'; style-src ${style}; img-src 'self' data: blob: https:; frame-src 'self' http: https:; frame-ancestors ${ancestors}; base-uri 'none'; form-action 'self'`,
         );
       },
     });

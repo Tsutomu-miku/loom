@@ -1,5 +1,6 @@
 packages:
   - control-plane
+  - terminal-runtime
   - web
 
 onlyBuiltDependencies:

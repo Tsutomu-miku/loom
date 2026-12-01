@@ -46,7 +46,8 @@ export default function TerminalView({ api }: { api: Api }) {
   }, [api, revision]);
 
   useEffect(() => {
-    if (!host.current || !selection) return;
+    const element = host.current;
+    if (!element || !selection) return;
     const controller = new AbortController();
     const terminal = new Terminal({
       cursorBlink: true,
@@ -57,7 +58,10 @@ export default function TerminalView({ api }: { api: Api }) {
     });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
-    terminal.open(host.current);
+    terminal.open(element);
+    const fitVisible = () => {
+      if (element.clientWidth && element.clientHeight) fit.fit();
+    };
     let socket: WebSocket | undefined;
     let ready = false;
     let ended = false;
@@ -93,10 +97,10 @@ export default function TerminalView({ api }: { api: Api }) {
     });
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => fit.fit());
+      frame = requestAnimationFrame(fitVisible);
     });
-    observer.observe(host.current);
-    fit.fit();
+    observer.observe(element);
+    fitVisible();
     void api.terminalTicket(selection.id, controller.signal).then(
       ({ ticket }) => {
         if (controller.signal.aborted) return;
@@ -104,7 +108,7 @@ export default function TerminalView({ api }: { api: Api }) {
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
         socket = new WebSocket(url, ["loom-terminal", ticket]);
         socket.onopen = () => {
-          fit.fit();
+          fitVisible();
           send({ type: "start", ...dimensions() });
         };
         socket.onmessage = ({ data }) => {
@@ -114,7 +118,7 @@ export default function TerminalView({ api }: { api: Api }) {
             ready = true;
             terminal.options.disableStdin = false;
             setStatus("已连接");
-            terminal.focus();
+            if (element.getClientRects().length) terminal.focus();
           } else if (event.type === "output") {
             terminal.write(event.data, () =>
               send({ type: "ack", size: event.data.length }),

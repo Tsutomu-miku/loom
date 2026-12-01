@@ -1,6 +1,4 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { IncomingMessage, Server } from "node:http";
-import type { Duplex } from "node:stream";
 import { arch, hostname, platform } from "node:os";
 import { WebSocket, WebSocketServer } from "ws";
 import { HubError } from "../errors.js";
@@ -25,19 +23,17 @@ import {
   readSnapshot,
 } from "./protocol.js";
 import type { CatalogItem, HttpRequest, Snapshot } from "./protocol.js";
-import { terminalNodeEvent } from "../terminal/protocol.js";
+import { terminalNodeEvent } from "../plugins/core-terminal/protocol.js";
+import { streamOutput } from "./streams.js";
+import type { NodeStream } from "./streams.js";
+import type { Upgrades } from "../kernel/upgrades.js";
 import type {
   TerminalEvent,
   TerminalSession,
   TerminalSize,
-} from "../terminal/protocol.js";
+} from "../plugins/core-terminal/protocol.js";
 
 type Event = (type: string, payload: JsonObject) => void;
-type Upgrade = (
-  request: IncomingMessage,
-  socket: Duplex,
-  head: Buffer,
-) => boolean;
 type Resolve = (payload: JsonObject) => void;
 
 // Keep schema property names such as "token"; scrub the actual values.
@@ -90,6 +86,8 @@ export class NodeLink {
   >();
   snapshot?: Snapshot;
   terminalAvailable = false;
+  readonly streams = new Set<string>();
+  private readonly openStreams = new Map<string, Resolve>();
   latencyMs: number | null = null;
   lastPong = Date.now();
   private pingAt?: number;
@@ -129,7 +127,10 @@ export class NodeLink {
   }
 
   receive(frame: JsonObject) {
-    if (frame.type === "terminal.event") {
+    if (frame.type === "stream.output") {
+      const { stream_id, data } = streamOutput.parse(frame);
+      this.openStreams.get(stream_id)?.(data);
+    } else if (frame.type === "terminal.event") {
       const { terminal_id, event } = terminalNodeEvent.parse(frame);
       this.terminals.get(terminal_id)?.(event);
     } else if (frame.type === "hub.mcp_http") {
@@ -162,7 +163,7 @@ export class NodeLink {
     }
   }
 
-  openTerminal(
+  openLegacyTerminal(
     { cols, rows }: TerminalSize,
     emit: (event: TerminalEvent) => void,
   ): TerminalSession {
@@ -184,6 +185,43 @@ export class NodeLink {
             // Losing the link also closes every shell owned by it.
             this.close();
           }
+        }
+      },
+    };
+  }
+
+  openStream(
+    name: string,
+    data: JsonObject,
+    output: Resolve,
+    disconnect: () => void,
+  ): NodeStream {
+    if (!this.streams.has(name)) throw new HubError(503, "stream_unavailable");
+    if (this.openStreams.size >= 32) throw new HubError(429, "stream_busy");
+    const id = randomUUID();
+    this.send({ type: "stream.open", stream_id: id, stream: name, data });
+    this.openStreams.set(id, output);
+    const cleanup = () => {
+      this.openStreams.delete(id);
+      this.closed.signal.removeEventListener("abort", stopped);
+    };
+    const stopped = () => {
+      cleanup();
+      disconnect();
+    };
+    this.closed.signal.addEventListener("abort", stopped, { once: true });
+    return {
+      input: (payload) => {
+        if (this.openStreams.has(id))
+          this.send({ type: "stream.input", stream_id: id, data: payload });
+      },
+      close: () => {
+        if (!this.openStreams.has(id)) return;
+        cleanup();
+        try {
+          this.send({ type: "stream.close", stream_id: id });
+        } catch {
+          this.close();
         }
       },
     };
@@ -393,19 +431,9 @@ export class NodeRegistry {
     private readonly localCatalog: () => CatalogItem[],
   ) {}
 
-  listen(server: Server, otherUpgrade?: Upgrade) {
-    const upgrade = (
-      request: IncomingMessage,
-      socket: Duplex,
-      head: Buffer,
-    ) => {
-      if (request.url?.split("?", 1)[0] !== connectPath) {
-        if (otherUpgrade?.(request, socket, head)) return;
-        socket.end(
-          "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
-        );
-        return;
-      }
+  listen(upgrades: Upgrades) {
+    const unregister = upgrades.register((request, socket, head) => {
+      if (request.url?.split("?", 1)[0] !== connectPath) return false;
       const token = /^Bearer (loom_node_[a-f0-9]{64})$/.exec(
         request.headers.authorization ?? "",
       )?.[1];
@@ -415,17 +443,17 @@ export class NodeRegistry {
         socket.end(
           "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
         );
-        return;
+        return true;
       }
       this.redact.add(token);
       this.wss.handleUpgrade(request, socket, head, (ws) => this.admit(id, ws));
-    };
-    server.on("upgrade", upgrade);
+      return true;
+    });
     const timer = setInterval(() => {
       for (const link of this.sockets.values()) link.ping();
     }, 15000).unref();
     this.stopListening = () => {
-      server.off("upgrade", upgrade);
+      unregister();
       clearInterval(timer);
     };
   }
@@ -456,6 +484,7 @@ export class NodeRegistry {
           const meta = metadata.parse(this.redact.value(frame));
           this.store.seen(id, meta);
           link.terminalAvailable = meta.terminal === true;
+          for (const stream of meta.streams ?? []) link.streams.add(stream);
           link.snapshot = snapshot;
           clearTimeout(handshake);
           const timer = this.offline.get(id);

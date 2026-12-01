@@ -1,15 +1,16 @@
 import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import type { IPty, spawn } from "node-pty";
-import type { Config } from "../config.js";
+import { loadPty } from "@nas-hub/terminal-runtime";
+import type { SpawnPty } from "@nas-hub/terminal-runtime";
+import type { Config } from "../../config.js";
+import type { StreamProvider } from "../../nodes/streams.js";
+import { terminalControl, terminalSize } from "./protocol.js";
 import type {
   TerminalEvent,
   TerminalSession,
   TerminalSize,
 } from "./protocol.js";
 
-const require = createRequire(import.meta.url);
 const shellVariables = [
   "HOME",
   "PATH",
@@ -26,19 +27,30 @@ const shellVariables = [
   "TMPDIR",
   "COMSPEC",
   "PATHEXT",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "NO_PROXY",
 ];
 
-export function terminalSpawner(config: Config): typeof spawn | undefined {
+export function terminalSpawner(config: Config): SpawnPty | undefined {
   if (!config.terminal || config.mock) return;
-  try {
-    return (require("node-pty") as typeof import("node-pty")).spawn;
-  } catch {
-    // Loom can still run on a host where the optional native module is absent.
-  }
+  return loadPty();
+}
+
+export function terminalStreamProvider(spawn: SpawnPty): StreamProvider {
+  return (data, output) => {
+    const session = openShell(spawn, terminalSize.parse(data), output);
+    queueMicrotask(() => output({ type: "ready" }));
+    return {
+      input: (value) => session.control(terminalControl.parse(value)),
+      close: session.close,
+    };
+  };
 }
 
 export function openShell(
-  spawn: typeof import("node-pty").spawn,
+  spawn: SpawnPty,
   size: TerminalSize,
   emit: (event: TerminalEvent) => void,
 ): TerminalSession {
@@ -47,15 +59,16 @@ export function openShell(
     ? process.env.ComSpec || "cmd.exe"
     : process.env.SHELL || "/bin/sh";
   const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key, value]) =>
+    Object.entries(process.env).filter((entry): entry is [string, string] => {
+      const [key, value] = entry;
+      return (
         value !== undefined &&
-        (shellVariables.includes(key.toUpperCase()) ||
-          /^LC_[A-Z_]+$/.test(key)),
-    ),
+        (shellVariables.includes(key.toUpperCase()) || /^LC_[A-Z_]+$/.test(key))
+      );
+    }),
   );
   const home = homedir();
-  const pty: IPty = spawn(shell, windows ? [] : ["-i"], {
+  const pty = spawn(shell, windows ? [] : ["-il"], {
     cols: size.cols,
     rows: size.rows,
     name: "xterm-256color",

@@ -1,0 +1,12 @@
+{
+  "name": "@nas-hub/terminal-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "types": "./index.d.mts",
+    "default": "./index.mjs"
+  },
+  "optionalDependencies": {
+    "node-pty": "1.2.0-beta.19"
+  }
+}

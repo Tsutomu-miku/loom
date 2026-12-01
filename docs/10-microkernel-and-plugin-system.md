@@ -78,6 +78,10 @@ export interface PluginContext {
 
 `core.run.updated` 在运行写入和状态变更后发出，载荷包括运行 ID、动作、状态、操作者和触发来源。`core.approval.decided` 在审批决定持久化后发出。订阅者应在启动时读取现有运行，并在收到事件后按运行 ID 更新本地状态。
 
+宿主插件可以在 `apply(ctx)` 调用 `ctx.registerWebSocket({ path, connect })`。浏览器管理员先向插件的 `_socket-ticket` 路由提交路径和初始载荷，随后用返回的路径及子协议打开 WebSocket。一次性票据绑定请求来源和插件当前加载版本，插件重载或卸载会关闭该版本的连接。
+
+目标节点可声明提供的双向流，控制面使用 `stream.open`、`stream.input`、`stream.output` 和 `stream.close` 交换有大小限制的 JSON 帧。终端在支持通用流的节点上使用该协议，旧节点仍可按已有协议连接。终端文档单独限制 xterm 的动态样式作用域，工作台文档使用严格样式策略。
+
 1. **单插件故障绝不拖垮内核**：任意插件的 `plugin.yaml` 非法、依赖缺失或 `apply(ctx)` 抛错时，内核自动回滚该插件已注册的所有贡献点与清理钩子，将其标记为 `status: "error"` 并记录可读错误，其余插件与「插件管理器」照常启动。
 2. **所有注册自动绑定 `dispose`**：插件通过 `ctx.register*`、`ctx.provideService`、`ctx.events.on` 写入的条目都会被内核自动追踪；当插件在 Web 上被禁用或重载时，一键自动注销，防止路由/监听器泄漏。
 3. **权限隔离**：

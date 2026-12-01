@@ -1,3 +1,16 @@
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+#root {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+
 .terminal-workspace {
   display: flex;
   flex: 1;
