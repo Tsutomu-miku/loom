@@ -128,8 +128,13 @@ test(
     send({ type: "resize", rows: 37, cols: 109 });
     enter(send, 'test -t 0 && test -z "$LOOM_ADMIN_TOKEN" && stty size');
     await until(() => state.output.includes("37 109"));
-    enter(send, "sleep 30");
+    enter(send, "PS1='loom-fixture> '");
+    const prompt = () => state.output.endsWith("loom-fixture> ");
+    await until(prompt);
+    enter(send, `sh -c 'printf "sleep-%s\\n" ready; exec sleep 30'`);
+    await until(() => state.output.includes("sleep-ready"));
     send({ type: "input", data: "\u0003" });
+    await until(prompt);
     enter(send, "printf 'ctrl-%s\\n' 'works'");
     await until(() => state.output.includes("ctrl-works"));
     const closed = once(socket, "close");
