@@ -30,6 +30,7 @@ import { Redactor, secretValues } from "../secrets.js";
 import type { Store } from "../store.js";
 import { toolRunner } from "../plugins/core-tool-runner.js";
 import { workbenchSlots } from "../plugins/core-workbench.js";
+import { terminalPlugin } from "../plugins/core-terminal.js";
 import { contained, packageTranslations } from "./files.js";
 import { ContributionRegistry } from "./registry.js";
 import type { PluginEntry } from "./registry.js";
@@ -62,6 +63,7 @@ const blank: Profile = {
   title: "Loom",
 };
 const builtins = [
+  terminalPlugin,
   {
     id: toolRunner.id,
     name: toolRunner.name,
@@ -70,6 +72,7 @@ const builtins = [
     builtin: true,
     actions: [],
     services: [],
+    ui: undefined,
   },
   {
     id: "core-workbench",

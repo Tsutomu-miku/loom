@@ -210,6 +210,15 @@ export LOOM_AGENTS="$(node -p 'JSON.stringify([{ name: "local-agent", token: pro
    ```
 3. 设备上线后，即可直接在中心 `/plugins` 切换目标设备为其远程安装插件，远程插件将带设备角标直接出现在统一侧边栏中。
 
+### 6. 使用内置终端
+
+在需要开放 shell 的目标设备上，为 Loom 进程设置 `LOOM_TERMINAL=1` 并重启。中心本机设置控制本机终端，远程设备设置在 `loom node` 进程上，两端需要运行支持终端的版本。登录工作台后，从 **「终端」** 选择设备并点击 **「连接终端」**。
+
+- Shell 使用目标设备上的 Loom 进程账号和文件系统。Loom 运行在容器或 chroot 里时，shell 从对应环境启动。只对信任的设备和管理员使用此功能。
+- 远程会话走设备已建立的连接。中心的 HTTPS 代理需要转发 `/api/v1/terminal/connect` 的 WebSocket Upgrade。
+- 会话关闭、离开页面或空闲 15 分钟后结束。终端输入和输出仅在会话中传输，浏览器提供临时滚动历史。
+- PTY 依赖随应用安装。若目标架构没有预编译包，安装依赖需要相应的本机编译工具链（Linux 通常为 Python 3、make 和 C++ 编译器）。Mock 模式不会开放 shell。
+
 ---
 
 ## 目录结构

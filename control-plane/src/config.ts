@@ -132,6 +132,7 @@ export function loadConfig(overrides: Overrides = {}) {
     profile,
     defaultProfile,
     mock: loomEnv("MOCK") === "1",
+    terminal: loomEnv("TERMINAL") === "1",
     web: hasWeb && !overrides.edge ? web : undefined,
     nodeSecret: overrides.nodeSecret,
   };
@@ -139,11 +140,11 @@ export function loadConfig(overrides: Overrides = {}) {
 
 export type Config = Omit<
   ReturnType<typeof loadConfig>,
-  "githubToken" | "githubDeployKey" | "gitProxy" | "nodeSecret"
+  "githubToken" | "githubDeployKey" | "gitProxy" | "nodeSecret" | "terminal"
 > &
   Partial<
     Pick<
       ReturnType<typeof loadConfig>,
-      "githubToken" | "githubDeployKey" | "gitProxy" | "nodeSecret"
+      "githubToken" | "githubDeployKey" | "gitProxy" | "nodeSecret" | "terminal"
     >
   >;

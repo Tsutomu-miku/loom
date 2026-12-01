@@ -203,6 +203,9 @@ export interface Device {
   createdAt: string | null;
   lastSeenAt: string | null;
 }
+export type TerminalTarget = Pick<Device, "id" | "name" | "status"> & {
+  available: boolean;
+};
 export type ProvisionedDevice = { node: Device; token: string };
 export const isActive = (status: RunStatus) =>
   status === "queued" || status === "running" || status === "pending_approval";
@@ -332,6 +335,13 @@ export function createApi(
       json<UiManifest>("/api/v1/ui/manifest", { signal }),
     nodes: (signal?: AbortSignal) =>
       json<Device[]>("/api/v1/nodes", { signal }),
+    terminalTargets: (signal?: AbortSignal) =>
+      json<TerminalTarget[]>("/api/v1/terminal/targets", { signal }),
+    terminalTicket: (node_id: string, signal?: AbortSignal) =>
+      json<{ ticket: string }>("/api/v1/terminal/ticket", {
+        body: { node_id },
+        signal,
+      }),
     nodeManifests: (signal?: AbortSignal) =>
       json<DeviceManifest[]>("/api/v1/nodes/manifests", { signal }),
     nodeManifest: (id: string, signal?: AbortSignal) =>

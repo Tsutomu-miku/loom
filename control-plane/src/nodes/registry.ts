@@ -25,8 +25,19 @@ import {
   readSnapshot,
 } from "./protocol.js";
 import type { CatalogItem, HttpRequest, Snapshot } from "./protocol.js";
+import { terminalNodeEvent } from "../terminal/protocol.js";
+import type {
+  TerminalEvent,
+  TerminalSession,
+  TerminalSize,
+} from "../terminal/protocol.js";
 
 type Event = (type: string, payload: JsonObject) => void;
+type Upgrade = (
+  request: IncomingMessage,
+  socket: Duplex,
+  head: Buffer,
+) => boolean;
 type Resolve = (payload: JsonObject) => void;
 
 // Keep schema property names such as "token"; scrub the actual values.
@@ -73,7 +84,12 @@ export class NodeLink {
   readonly closed = new AbortController();
   private readonly pending = new Map<string, Pending>();
   private readonly actions = new Map<string, Pending>();
+  private readonly terminals = new Map<
+    string,
+    (event: TerminalEvent) => void
+  >();
   snapshot?: Snapshot;
+  terminalAvailable = false;
   latencyMs: number | null = null;
   lastPong = Date.now();
   private pingAt?: number;
@@ -113,7 +129,10 @@ export class NodeLink {
   }
 
   receive(frame: JsonObject) {
-    if (frame.type === "hub.mcp_http") {
+    if (frame.type === "terminal.event") {
+      const { terminal_id, event } = terminalNodeEvent.parse(frame);
+      this.terminals.get(terminal_id)?.(event);
+    } else if (frame.type === "hub.mcp_http") {
       const request = mcpHttp.parse(frame);
       void this.proxyMcp(request, this.pending.get(request.engine_req_id)?.mcp);
     } else if (frame.type === "action.log") {
@@ -141,6 +160,33 @@ export class NodeLink {
       const wait = this.pending.get(parsed.req_id);
       if (wait?.type === parsed.type) wait.resolve(parsed);
     }
+  }
+
+  openTerminal(
+    { cols, rows }: TerminalSize,
+    emit: (event: TerminalEvent) => void,
+  ): TerminalSession {
+    const terminal_id = randomUUID();
+    const disconnect = () => emit({ type: "error", code: "disconnected" });
+    this.send({ type: "terminal.open", terminal_id, cols, rows });
+    this.terminals.set(terminal_id, emit);
+    this.closed.signal.addEventListener("abort", disconnect, { once: true });
+    return {
+      control: (command) =>
+        this.send({ type: "terminal.control", terminal_id, command }),
+      close: () => {
+        this.terminals.delete(terminal_id);
+        this.closed.signal.removeEventListener("abort", disconnect);
+        if (!this.closed.signal.aborted) {
+          try {
+            this.send({ type: "terminal.close", terminal_id });
+          } catch {
+            // Losing the link also closes every shell owned by it.
+            this.close();
+          }
+        }
+      },
+    };
   }
 
   private async proxyMcp(
@@ -347,13 +393,14 @@ export class NodeRegistry {
     private readonly localCatalog: () => CatalogItem[],
   ) {}
 
-  listen(server: Server) {
+  listen(server: Server, otherUpgrade?: Upgrade) {
     const upgrade = (
       request: IncomingMessage,
       socket: Duplex,
       head: Buffer,
     ) => {
       if (request.url?.split("?", 1)[0] !== connectPath) {
+        if (otherUpgrade?.(request, socket, head)) return;
         socket.end(
           "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
         );
@@ -408,6 +455,7 @@ export class NodeRegistry {
           );
           const meta = metadata.parse(this.redact.value(frame));
           this.store.seen(id, meta);
+          link.terminalAvailable = meta.terminal === true;
           link.snapshot = snapshot;
           clearTimeout(handshake);
           const timer = this.offline.get(id);
