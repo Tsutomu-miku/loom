@@ -1,21 +1,38 @@
 import {
+  Activity,
+  Bell,
+  Bot,
   Box,
+  Brain,
   ChevronRight,
   CircleDot,
+  Clock,
+  Cpu,
   CreditCard,
+  Folder,
+  Globe,
   History,
+  Home,
   KeyRound,
+  LayoutDashboard,
+  ListTodo,
   Menu,
+  MessageSquare,
   Moon,
   PanelRight,
   Play,
+  Plug,
   Puzzle,
+  Radio,
   RotateCw,
   Search,
   Server,
+  Settings,
   ShieldCheck,
+  Sparkles,
   Sun,
   Terminal,
+  Wrench,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -36,7 +53,12 @@ import { PluginsView } from "./plugins-view";
 import { extensionUrl, findSlots, isLocalRoute, SlotMount } from "./slots";
 import type { Contribution } from "./slots";
 import { localizePack, useLocale } from "./locale";
-import { nodePath, toolPath, unifiedNavigation } from "./workspace-navigation";
+import {
+  nodePath,
+  toolPath,
+  unifiedNavigation,
+  workspaceHome,
+} from "./workspace-navigation";
 import { Devices, NodeSelect } from "./nodes-view";
 import { useRun } from "./data";
 import { asDraft, asInput, publicInput, SchemaForm } from "./forms";
@@ -73,13 +95,30 @@ type Route = {
 };
 type Theme = "dark" | "light";
 const navigationIcons = {
+  Activity,
+  Bell,
+  Bot,
   Box,
+  Brain,
+  Clock,
+  Cpu,
   CreditCard,
+  Folder,
+  Globe,
   History,
+  Home,
+  LayoutDashboard,
+  ListTodo,
+  MessageSquare,
+  Plug,
   Puzzle,
+  Radio,
   Server,
+  Settings,
   ShieldCheck,
+  Sparkles,
   Terminal,
+  Wrench,
 };
 const appThemeKey = "nas-hub:theme";
 const isMac = /Mac|iPhone|iPad/i.test(navigator.platform);
@@ -382,7 +421,14 @@ function Workbench({
     setError("");
     setConfirmation(undefined);
   }, []);
-  const changeNode = (id: string) => go(id === "local" ? "/" : `/n/${id}`);
+  const home = workspaceHome(manifest);
+  useEffect(() => {
+    if (route.page !== "home" || !home) return;
+    history.replaceState(history.state, "", home);
+    setRoute(readRoute());
+  }, [route.page, home]);
+  const changeNode = (id: string) =>
+    go(id === "local" ? (home ?? "/") : `/n/${id}`);
   const openTool = (tool: Tool, action?: string) =>
     go(toolPath(tool.id, action ?? tool.actions[0]?.id, tool.node_id));
   const activeManifest = route.nodeId
@@ -397,37 +443,16 @@ function Workbench({
       .filter(({ plugin }) => !plugin.builtin && plugin.ui.mode !== "none")
       .map(({ plugin }) => plugin.id),
   );
-  const homeTools = manifest
-    ? tools?.filter(
-        (tool) =>
-          (tool.node_id ?? "local") === "local" &&
-          !businessPlugins.has(tool.id),
-      )
-    : undefined;
-  const homeTool =
-    homeTools?.find(
-      (item) =>
-        item.status === "loaded" &&
-        item.actions.some((candidate) => candidate.risk === "read"),
-    ) ??
-    homeTools?.find((item) => item.status === "loaded" && item.actions.length);
   const page: Exclude<Page, "home"> =
-    route.page === "home" ? (homeTool ? "runner" : "catalog") : route.page;
-  const tool =
-    route.page === "home"
-      ? homeTool
-      : tools?.find(
-          (item) =>
-            item.id === route.tool &&
-            (item.node_id ?? "local") === (route.nodeId ?? "local"),
-        );
+    route.page === "home" ? "extension" : route.page;
+  const tool = tools?.find(
+    (item) =>
+      item.id === route.tool &&
+      (item.node_id ?? "local") === (route.nodeId ?? "local"),
+  );
   const action =
     tool?.actions.find((item) => item.id === route.action) ??
-    (!route.action
-      ? ((route.page === "home"
-          ? tool?.actions.find((item) => item.risk === "read")
-          : undefined) ?? tool?.actions[0])
-      : undefined);
+    (!route.action ? tool?.actions[0] : undefined);
   const runnerAction = page === "runner" ? action?.fqn : undefined;
   const runnerNode = tool?.node_id ?? "local";
   const showRunChrome = page === "runs" || !!runnerAction;
@@ -892,17 +917,32 @@ function Workbench({
       >
         <div className="brand">
           <a
-            href="/"
+            href={home ?? "/"}
             className="brand-link"
             onClick={(event) => {
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
               event.preventDefault();
-              go("/");
+              go(home ?? "/");
             }}
           >
             <LoomBrand title={manifest?.profile.title} />
           </a>
           <span
             className="node-state"
+            role="img"
+            aria-label={
+              health === true
+                ? t("控制面在线")
+                : health === false
+                  ? t("控制面不可用")
+                  : t("检查中")
+            }
             title={
               health === true
                 ? t("控制面在线")
@@ -914,7 +954,6 @@ function Workbench({
             <span
               className={`dot ${health === true ? "online" : health === false ? "offline" : ""}`}
             />
-            {t(session.mode === "mock" ? "本地演示" : "控制面")}
           </span>
         </div>
         <button
@@ -950,7 +989,10 @@ function Workbench({
         </div>
         <footer className="sidebar-footer">
           <span className="user">
-            <span className="user-mark">H</span> {t("管理员")}
+            <span className="user-mark">
+              <ShieldCheck size={13} aria-hidden="true" />
+            </span>{" "}
+            {t("管理员")}
           </span>
           <button
             className="icon-button locale-toggle"
@@ -1041,10 +1083,11 @@ function Workbench({
             {findSlots(manifest, "topbar.widget").map((entry) =>
               slotMount(entry),
             )}
-            <span className="environment tag">
-              <CircleDot size={11} />{" "}
-              {t(session.mode === "mock" ? "离线演示" : "控制面")}
-            </span>
+            {session.mode === "mock" && (
+              <span className="environment tag">
+                <CircleDot size={11} aria-hidden="true" /> {t("离线演示")}
+              </span>
+            )}
             <button
               className="icon-button"
               type="button"
