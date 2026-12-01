@@ -28,6 +28,7 @@ export function remoteBuses(
         engineId: engine.id,
         descriptor: {
           ...engine,
+          capabilities: undefined,
           id: node.id + ":" + engine.id,
           name: engine.name + " (" + node.name + ")",
           nodeId: node.id,
@@ -59,6 +60,16 @@ export function remoteBuses(
         const item = findEngine(id);
         if (!item)
           return { ok: false, text: "", errorCode: "engine_unavailable" };
+        if (
+          request.sandbox === "danger-full-access" ||
+          request.attachments?.length ||
+          Object.keys(request.mcpServers ?? {}).length
+        )
+          return {
+            ok: false,
+            text: "",
+            errorCode: "engine_capability_unavailable",
+          };
         const relay = request.mcpBridge && authorizeMcp(request.mcpBridge);
         if (request.mcpBridge && !relay)
           return {

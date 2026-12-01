@@ -1,6 +1,7 @@
-import { Redactor } from "../secrets.js";
+import { Redactor, secretValues } from "../secrets.js";
 import type {
   EngineDescriptor,
+  EngineCapabilities,
   EngineRegistration,
   EngineRunResult,
   Engines,
@@ -13,6 +14,24 @@ type Entry = {
   stop: AbortController;
 };
 const engineId = /^[a-z][a-z0-9._-]{1,31}$/;
+const capabilityKeys = [
+  "workspaceWrite",
+  "fullAccess",
+  "streaming",
+  "images",
+  "customMcp",
+] as const;
+
+function engineCapabilities(
+  input?: EngineCapabilities,
+): EngineCapabilities | undefined {
+  if (!input) return;
+  return Object.fromEntries(
+    capabilityKeys.flatMap((key) =>
+      typeof input[key] === "boolean" ? [[key, input[key]]] : [],
+    ),
+  );
+}
 
 export class EngineRegistry {
   private readonly entries = new Map<string, Entry>();
@@ -38,7 +57,10 @@ export class EngineRegistry {
     if (this.entries.has(id)) throw new Error("Engine ID already registered");
     const entry = {
       owner,
-      registration: { ...registration },
+      registration: {
+        ...registration,
+        capabilities: engineCapabilities(registration.capabilities),
+      },
       stop: new AbortController(),
     };
     this.entries.set(id, entry);
@@ -77,6 +99,7 @@ export class EngineRegistry {
         description === undefined ? undefined : redact.text(description),
       supportsResume,
       supportsMcp,
+      capabilities: engineCapabilities(registration.capabilities),
     };
     try {
       const { status, statusDetail, defaultModel } = registration.getStatus();
@@ -174,15 +197,92 @@ export class EngineRegistry {
           return { ok: false, text: "", errorCode: "engine_unavailable" };
         }
         const signal = AbortSignal.any([entry.stop.signal, request.signal]);
-        const redact = this.redact(
-          entry,
-          Object.values(request.mcpBridge?.env ?? {}).filter((_value, index) =>
-            Object.keys(request.mcpBridge?.env ?? {})[index]?.endsWith("TOKEN"),
-          ),
+        const capabilities = entry.registration.capabilities;
+        if (
+          (request.sandbox === "danger-full-access" &&
+            !capabilities?.fullAccess) ||
+          (request.sandbox === "workspace-write" &&
+            capabilities?.workspaceWrite === false) ||
+          (Object.keys(request.mcpServers ?? {}).length &&
+            !capabilities?.customMcp) ||
+          (request.attachments?.some((file) => file.inline) &&
+            !capabilities?.images)
+        )
+          return {
+            ok: false,
+            text: "",
+            errorCode: "engine_capability_unavailable",
+          };
+        const customEnv = Object.values(request.mcpServers ?? {}).map(
+          (server) => server.env,
         );
+        const redact = this.redact(entry, [
+          ...secretValues(undefined, [request.mcpBridge?.env, ...customEnv]),
+          ...customEnv.flatMap((env) =>
+            Object.entries(env ?? {})
+              .filter(([key]) => /(?:^|_)ACCESS$/.test(key))
+              .map(([, value]) => value),
+          ),
+        ]);
         try {
           signal.throwIfAborted();
-          const result = await entry.registration.run({ ...request, signal });
+          const { onSession, onPreview, onEvent, onUsage, onProgress } =
+            request;
+          let finished = false;
+          const report = (deliver: () => void) => {
+            if (finished || signal.aborted) return;
+            try {
+              deliver();
+            } catch {
+              /* Observers cannot change the engine outcome. */
+            }
+          };
+          const result = await Promise.resolve()
+            .then(() =>
+              entry.registration.run({
+                ...request,
+                signal,
+                onSession:
+                  onSession &&
+                  ((id) =>
+                    report(() => onSession(redact.text(id).slice(0, 200)))),
+                onPreview:
+                  onPreview &&
+                  ((text) =>
+                    report(() => onPreview(redact.text(text).slice(0, 16000)))),
+                onEvent:
+                  onEvent &&
+                  ((kind, detail) =>
+                    report(() =>
+                      onEvent(
+                        redact.text(kind).slice(0, 120),
+                        typeof detail === "string"
+                          ? redact.text(detail).slice(0, 16000)
+                          : (redact.value(detail) as typeof detail),
+                      ),
+                    )),
+                onUsage:
+                  onUsage &&
+                  ((tokens, scope) =>
+                    report(() => {
+                      if (
+                        Number.isSafeInteger(tokens) &&
+                        tokens >= 0 &&
+                        (scope === "run" || scope === "session")
+                      )
+                        onUsage(tokens, scope);
+                    })),
+                onProgress:
+                  onProgress &&
+                  ((event) =>
+                    report(() =>
+                      onProgress(redact.value(event) as typeof event),
+                    )),
+              }),
+            )
+            .finally(() => {
+              finished = true;
+            });
           return redact.value(result) as EngineRunResult;
         } catch (error) {
           return {

@@ -78,6 +78,8 @@ export interface PluginContext {
 
 `core.run.updated` 在运行写入和状态变更后发出，载荷包括运行 ID、动作、状态、操作者和触发来源。`core.approval.decided` 在审批决定持久化后发出。订阅者应在启动时读取现有运行，并在收到事件后按运行 ID 更新本地状态。
 
+引擎通过 `capabilities` 声明工作区写入、完整权限、流式回调、图片和自定义 MCP 能力。宿主插件可在 `ctx.engines.run` 指定 `sandbox`、附件、额外 MCP 服务和各类回调。传给流式订阅者和最终返回值的内容使用相同的凭据脱敏规则。现有远端引擎仍可接受隔离工作目录内的对话调用，宿主文件和自定义 MCP 只供本机注册引擎使用。
+
 宿主插件可以在 `apply(ctx)` 调用 `ctx.registerWebSocket({ path, connect })`。浏览器管理员先向插件的 `_socket-ticket` 路由提交路径和初始载荷，随后用返回的路径及子协议打开 WebSocket。一次性票据绑定请求来源和插件当前加载版本，插件重载或卸载会关闭该版本的连接。
 
 目标节点可声明提供的双向流，控制面使用 `stream.open`、`stream.input`、`stream.output` 和 `stream.close` 交换有大小限制的 JSON 帧。终端在支持通用流的节点上使用该协议，旧节点仍可按已有协议连接。终端文档单独限制 xterm 的动态样式作用域，工作台文档使用严格样式策略。

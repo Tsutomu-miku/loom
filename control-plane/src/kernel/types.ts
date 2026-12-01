@@ -304,6 +304,14 @@ export interface EngineModelDescriptor {
   efforts?: EngineReasoningOption[];
 }
 
+export interface EngineCapabilities {
+  workspaceWrite?: boolean;
+  fullAccess?: boolean;
+  streaming?: boolean;
+  images?: boolean;
+  customMcp?: boolean;
+}
+
 export interface EngineDescriptor {
   nodeId?: string;
   nodeName?: string;
@@ -316,6 +324,7 @@ export interface EngineDescriptor {
   defaultModel?: string;
   supportsResume?: boolean;
   supportsMcp?: boolean;
+  capabilities?: EngineCapabilities;
 }
 
 export interface EngineToolCallSummary {
@@ -325,6 +334,14 @@ export interface EngineToolCallSummary {
   runId?: string;
 }
 
+export interface EngineMcpServer {
+  command: string;
+  args: string[];
+  env?: Record<string, string>;
+  required?: boolean;
+  approveTools?: string[];
+}
+
 export interface EngineRunRequest {
   prompt: string;
   workdir: string;
@@ -332,7 +349,19 @@ export interface EngineRunRequest {
   reasoningEffort?: string;
   nativeSessionId?: string | null;
   mcpBridge?: McpBridgeConfig; // 由调用方通过 ctx.createMcpBridge() 传入
-  sandbox?: "read-only" | "workspace-write";
+  sandbox?: "read-only" | "workspace-write" | "danger-full-access";
+  mcpServers?: Record<string, EngineMcpServer>;
+  attachments?: {
+    path: string;
+    inline?: boolean;
+    mime?: string;
+    name?: string;
+  }[];
+  onSession?(id: string): void;
+  onPreview?(text: string): void;
+  onEvent?(kind: string, detail: string | JsonObject): void;
+  onUsage?(tokens: number, scope: "run" | "session"): void;
+  onProgress?(event: JsonObject): void;
   signal: AbortSignal;
 }
 
@@ -340,6 +369,7 @@ export interface EngineRunResult {
   ok: boolean;
   text: string;
   nativeSessionId?: string | null;
+  model?: string;
   tools?: EngineToolCallSummary[];
   errorCode?: string;
   errorMessage?: string;
@@ -351,6 +381,7 @@ export interface EngineRegistration {
   description?: string;
   supportsResume?: boolean;
   supportsMcp?: boolean;
+  capabilities?: EngineCapabilities;
   getStatus(): Pick<
     EngineDescriptor,
     "status" | "statusDetail" | "defaultModel"

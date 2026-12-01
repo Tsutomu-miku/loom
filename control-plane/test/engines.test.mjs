@@ -78,3 +78,77 @@ test("channel status and default conversation are typed and preserved", async ()
   assert.equal(seen[0].isDefaultConversation, true);
   await graph.close();
 });
+
+test("workspace engine features are explicit and streamed output has the same redaction as the result", async () => {
+  const graph = new ContributionRegistry();
+  const { ctx } = graph.begin({ id: "provider", config: {} }, {});
+  const access = "private-run-access-value";
+  const request = {
+    prompt: "fixture",
+    workdir: "/fixture",
+    sandbox: "danger-full-access",
+    attachments: [{ path: "/fixture/plot.png", inline: true }],
+    mcpServers: {
+      board: {
+        command: "node",
+        args: [],
+        env: { BOARD_RUN_ACCESS: access },
+        required: true,
+      },
+    },
+    signal: new AbortController().signal,
+  };
+  const run = async (req) => {
+    assert.equal(req.sandbox, request.sandbox);
+    assert.deepEqual(req.attachments, request.attachments);
+    assert.deepEqual(req.mcpServers, request.mcpServers);
+    req.onSession?.("session-test");
+    req.onPreview?.(access);
+    req.onEvent?.("status", { detail: access });
+    req.onUsage?.(25, "run");
+    req.onUsage?.(-1, "run");
+    req.onProgress?.({ note: access });
+    return { ok: true, text: access };
+  };
+  const registration = {
+    name: "Engine",
+    getStatus: () => ({ status: "ready" }),
+    listModels: async () => [],
+    run,
+  };
+  ctx.registerEngine({ ...registration, id: "legacy" });
+  ctx.registerEngine({
+    ...registration,
+    id: "writer",
+    capabilities: {
+      workspaceWrite: true,
+      fullAccess: true,
+      customMcp: true,
+      images: true,
+      streaming: true,
+    },
+  });
+  assert.equal(
+    (await ctx.engines.run("legacy", request)).errorCode,
+    "engine_capability_unavailable",
+  );
+  assert.equal(ctx.engines.get("writer").capabilities.fullAccess, true);
+  const emitted = [];
+  const result = await ctx.engines.run("writer", {
+    ...request,
+    onSession: (id) => emitted.push(id),
+    onPreview: (text) => emitted.push(text),
+    onEvent: (kind, detail) => emitted.push([kind, detail]),
+    onUsage: (tokens, scope) => emitted.push([tokens, scope]),
+    onProgress: (event) => emitted.push(event),
+  });
+  assert.deepEqual(emitted, [
+    "session-test",
+    "[REDACTED]",
+    ["status", { detail: "[REDACTED]" }],
+    [25, "run"],
+    { note: "[REDACTED]" },
+  ]);
+  assert.equal(result.text, "[REDACTED]");
+  await graph.close();
+});
