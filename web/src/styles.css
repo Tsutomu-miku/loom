@@ -468,7 +468,7 @@ kbd {
   padding: 20px 20px 24px;
 }
 .stage > .plugin-slot:not(.plugin-slot--full) {
-  --lm-page-max-width: none;
+  --lm-page-layout-max-width: 1760px;
 }
 .stage.stage--full {
   padding: 0;
