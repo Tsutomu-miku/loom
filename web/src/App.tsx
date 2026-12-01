@@ -18,14 +18,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { AuthGate, storeToken } from "./auth";
 import { LoomBrand } from "./brand";
@@ -61,8 +54,6 @@ import { Approvals, Catalog, Runs } from "./views";
 import { CommandPalette, ConfirmDialog } from "./dialogs";
 import type { Command } from "./dialogs";
 
-const TerminalView = lazy(() => import("./terminal-view"));
-
 type Page =
   | "home"
   | "catalog"
@@ -71,7 +62,6 @@ type Page =
   | "approvals"
   | "plugins"
   | "nodes"
-  | "terminal"
   | "extension";
 type Route = {
   page: Page;
@@ -113,8 +103,7 @@ function readRoute(): Route {
       nodeId,
     };
   if (page === "plugins") return { page, nodeId };
-  if (page === "approvals" || page === "nodes" || page === "terminal")
-    return { page };
+  if (page === "approvals" || page === "nodes") return { page };
   if (page === "capabilities")
     return tool
       ? { page: "runner", tool, action, nodeId }
@@ -218,6 +207,25 @@ function Workbench({
   >({});
   const [logRevision, setLogRevision] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
+  const [visitedFrames, setVisitedFrames] = useState<string[]>([]);
+  const builtinFrames = useRef(new Map<string, HTMLIFrameElement>());
+  const syncBuiltinFrame = useCallback(
+    (frame: HTMLIFrameElement) => {
+      frame.contentWindow?.postMessage(
+        {
+          type: "loom:builtin-session",
+          token: session.token,
+          theme,
+          locale,
+        },
+        location.origin,
+      );
+    },
+    [session.token, theme, locale],
+  );
+  useEffect(() => {
+    for (const frame of builtinFrames.current.values()) syncBuiltinFrame(frame);
+  }, [syncBuiltinFrame]);
   const [confirmation, setConfirmation] = useState<Json>();
   const [health, setHealth] = useState<boolean>();
   const notify = useCallback((message: string) => setToast(message), []);
@@ -613,11 +621,6 @@ function Workbench({
     function shortcuts(event: KeyboardEvent) {
       if (event.isComposing || !(event.metaKey || event.ctrlKey)) return;
       if (
-        event.target instanceof Element &&
-        event.target.closest(".terminal-host")
-      )
-        return;
-      if (
         event.key.toLowerCase() === "k" &&
         !document.querySelector("dialog[open]")
       ) {
@@ -664,6 +667,26 @@ function Workbench({
         ? t("申请执行（需确认）")
         : [t("执行"), actionLabel].filter(Boolean).join(" · ");
   const extensionPage = pages.find(({ slot }) => slot.route === route.path);
+  const frameUrl = (entry: Contribution | undefined) => {
+    const url = entry?.plugin.ui.url;
+    return entry?.plugin.builtin &&
+      entry.plugin.ui.mode === "embed" &&
+      typeof url === "string" &&
+      /^\/[a-z0-9-]+\.html$/.test(url)
+      ? url
+      : undefined;
+  };
+  const activeFrame = route.nodeId ? undefined : frameUrl(extensionPage);
+  useEffect(() => {
+    if (activeFrame)
+      setVisitedFrames((current) =>
+        current.includes(activeFrame) ? current : [...current, activeFrame],
+      );
+  }, [activeFrame]);
+  const frames = findSlots(manifest, "page").filter((entry) => {
+    const url = frameUrl(entry);
+    return url && (url === activeFrame || visitedFrames.includes(url));
+  });
   const extensionTool =
     extensionPage &&
     tools?.find(
@@ -1050,8 +1073,7 @@ function Workbench({
           <div className="stage-col">
             <main
               className={
-                page === "terminal" ||
-                (page === "extension" && extensionPage?.slot.layout === "full")
+                page === "extension" && extensionPage?.slot.layout === "full"
                   ? "stage stage--full"
                   : "stage"
               }
@@ -1075,13 +1097,25 @@ function Workbench({
                   {manifest.error}
                 </p>
               )}
-              {page === "terminal" ? (
-                <Suspense
-                  fallback={<p className="empty">{t("正在加载终端…")}</p>}
-                >
-                  <TerminalView api={api} />
-                </Suspense>
-              ) : page === "nodes" ? (
+              {frames.map((entry) => {
+                const url = frameUrl(entry)!;
+                return (
+                  <iframe
+                    key={url}
+                    src={url}
+                    title={t(entry.slot.label)}
+                    className="plugin-frame plugin-frame--builtin"
+                    hidden={url !== activeFrame}
+                    referrerPolicy="no-referrer"
+                    ref={(frame) => {
+                      if (frame) builtinFrames.current.set(url, frame);
+                      else builtinFrames.current.delete(url);
+                    }}
+                    onLoad={(event) => syncBuiltinFrame(event.currentTarget)}
+                  />
+                );
+              })}
+              {page === "nodes" ? (
                 <Devices
                   api={api}
                   nodes={nodes}
@@ -1121,7 +1155,7 @@ function Workbench({
                   notify={notify}
                 />
               ) : page === "extension" ? (
-                extensionPage ? (
+                activeFrame ? null : extensionPage ? (
                   slotMount(extensionPage, undefined, route.nodeId)
                 ) : route.nodeId ? (
                   <section className="lm-page">

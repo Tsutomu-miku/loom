@@ -30,7 +30,7 @@ import { Redactor, secretValues } from "../secrets.js";
 import type { Store } from "../store.js";
 import { toolRunner } from "../plugins/core-tool-runner.js";
 import { workbenchSlots } from "../plugins/core-workbench.js";
-import { terminalPlugin } from "../plugins/core-terminal.js";
+import { nativePlugins } from "../plugins/native.js";
 import { contained, packageTranslations } from "./files.js";
 import { ContributionRegistry } from "./registry.js";
 import type { PluginEntry } from "./registry.js";
@@ -63,7 +63,7 @@ const blank: Profile = {
   title: "Loom",
 };
 const builtins = [
-  terminalPlugin,
+  ...nativePlugins.map(({ manifest }) => manifest),
   {
     id: toolRunner.id,
     name: toolRunner.name,
@@ -611,6 +611,11 @@ export class Kernel {
 
   emitSystemEvent(type: KernelEvent["type"], payload: JsonObject) {
     return this.graph.events.emit({ type, payload, source: "core" });
+  }
+
+  webSocket(id: string, path: string) {
+    const contribution = this.graph.plugins.get(id);
+    if (contribution?.active) return contribution.webSockets.get(path);
   }
 
   localBuses() {

@@ -1,15 +1,19 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { appendFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
+import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import { z } from "zod";
-import type { Config } from "../config.js";
-import { HubError } from "../errors.js";
-import type { NodeRegistry } from "../nodes/registry.js";
-import { nodeId } from "../nodes/protocol.js";
+import type { Config } from "../../config.js";
+import type { Identity } from "../../store.js";
+import { HubError } from "../../errors.js";
+import type { NodeRegistry } from "../../nodes/registry.js";
+import { nodeId } from "../../nodes/protocol.js";
 import {
+  terminalEvent,
   terminalLimit,
   terminalMessage,
   terminalPath,
@@ -35,27 +39,52 @@ type Open = (
   emit: (event: TerminalEvent) => void,
 ) => TerminalSession;
 
-function attach(ws: WebSocket, open: Open) {
+function attach(
+  ws: WebSocket,
+  open: Open,
+  audit: (event: "opened" | "closed", exitCode: number | null) => void,
+) {
   let session: TerminalSession | undefined;
   let lastActivity = Date.now();
   let lastPong = lastActivity;
   let waiting = 0;
   let paused = false;
   let closing = false;
+  let opened = false;
+  let exitCode: number | null = null;
 
   function cleanup() {
     if (closing) return;
     closing = true;
     clearInterval(watchdog);
     clearTimeout(startTimeout);
-    session?.close();
+    try {
+      session?.close();
+    } finally {
+      if (opened) {
+        try {
+          audit("closed", exitCode);
+        } catch {
+          console.error("Unable to persist terminal closure");
+        }
+      }
+    }
   }
   function fail(code: Extract<TerminalEvent, { type: "error" }>["code"]) {
     report({ type: "error", code });
   }
   function report(event: TerminalEvent) {
     if (closing) return;
-    if (event.type === "ready") clearTimeout(startTimeout);
+    if (event.type === "ready") {
+      clearTimeout(startTimeout);
+      try {
+        audit("opened", null);
+      } catch {
+        return fail("unavailable");
+      }
+      opened = true;
+    }
+    if (event.type === "exit") exitCode = event.code;
     if (event.type === "output") {
       if (!event.data) return;
       waiting += event.data.length;
@@ -135,12 +164,12 @@ export function registerTerminal(
   app: FastifyInstance,
   config: Config,
   nodes: NodeRegistry,
-  authenticate: (request: FastifyRequest, admin?: boolean) => unknown,
+  authenticate: (request: FastifyRequest, admin?: boolean) => Identity,
 ) {
   const spawn = terminalSpawner(config);
   const tickets = new Map<
     string,
-    { node: string; origin: string; expires: number }
+    { node: string; origin: string; expires: number; actor: string }
   >();
   const wss = new WebSocketServer({
     noServer: true,
@@ -162,15 +191,36 @@ export function registerTerminal(
     const remote = nodes
       .online()
       .find(({ node: target }) => target.id === node);
-    if (!remote?.link.terminalAvailable) return;
-    return (size, emit) => remote.link.openTerminal(size, emit);
+    if (!remote) return;
+    const { link } = remote;
+    if (link.streams.has("terminal"))
+      return (size, emit) => {
+        const stream = link.openStream(
+          "terminal",
+          size,
+          (data) => {
+            const event = terminalEvent.safeParse(data);
+            emit(
+              event.success
+                ? event.data
+                : { type: "error", code: "unavailable" },
+            );
+          },
+          () => emit({ type: "error", code: "disconnected" }),
+        );
+        return { control: stream.input, close: stream.close };
+      };
+    if (link.terminalAvailable)
+      return (size, emit) => link.openLegacyTerminal(size, emit);
   };
   app.get("/api/v1/terminal/targets", (request, reply) => {
     authenticate(request, true);
     const available = new Set(
       nodes
         .online()
-        .filter(({ link }) => link.terminalAvailable)
+        .filter(
+          ({ link }) => link.streams.has("terminal") || link.terminalAvailable,
+        )
         .map(({ node }) => node.id),
     );
     if (spawn) available.add("local");
@@ -184,7 +234,7 @@ export function registerTerminal(
     );
   });
   app.post("/api/v1/terminal/ticket", (request, reply) => {
-    authenticate(request, true);
+    const { actor } = authenticate(request, true);
     const { node_id } = ticketRequest.parse(request.body);
     const origin = request.headers.origin;
     if (!origin || !/^https?:\/\/[^/\s]+$/.test(origin))
@@ -197,7 +247,12 @@ export function registerTerminal(
     if (tickets.size >= 64)
       throw new HubError(429, "Too many terminal requests");
     const ticket = randomBytes(32).toString("hex");
-    tickets.set(ticket, { node: node_id, origin, expires: now + ticketExpiry });
+    tickets.set(ticket, {
+      node: node_id,
+      origin,
+      expires: now + ticketExpiry,
+      actor,
+    });
     return reply.header("Cache-Control", "no-store").send({ ticket });
   });
   app.addHook("preClose", async () => {
@@ -234,13 +289,31 @@ export function registerTerminal(
       );
       return true;
     }
-    wss.handleUpgrade(request, socket, head, (ws) =>
-      attach(ws, (size, emit) => {
-        const open = openForNode(ticket.node);
-        if (!open) throw Error("Terminal unavailable");
-        return open(size, emit);
-      }),
-    );
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      const id = randomUUID();
+      attach(
+        ws,
+        (size, emit) => {
+          const open = openForNode(ticket.node);
+          if (!open) throw Error("Terminal unavailable");
+          return open(size, emit);
+        },
+        (event, exit_code) => {
+          appendFileSync(
+            join(config.data, "terminal-audit.ndjson"),
+            JSON.stringify({
+              session_id: id,
+              node_id: ticket.node,
+              actor: ticket.actor,
+              event,
+              at: new Date().toISOString(),
+              exit_code,
+            }) + "\n",
+            { mode: 0o600 },
+          );
+        },
+      );
+    });
     return true;
   };
 }

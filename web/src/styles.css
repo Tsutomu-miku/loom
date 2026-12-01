@@ -1450,6 +1450,12 @@ dialog::backdrop {
   min-height: 65vh;
   border: 1px solid var(--border-subtle);
 }
+.plugin-frame--builtin {
+  border: 0;
+}
+.plugin-frame--builtin[hidden] {
+  display: none;
+}
 
 .pack-form {
   display: grid;

@@ -3,9 +3,21 @@ import { readFileSync, statSync } from "node:fs";
 import { arch, hostname, platform } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { WebSocket } from "ws";
-import { terminalCommand, terminalLimit } from "../terminal/protocol.js";
-import type { TerminalEvent, TerminalSession } from "../terminal/protocol.js";
-import { openShell, terminalSpawner } from "../terminal/shell.js";
+import {
+  terminalCommand,
+  terminalLimit,
+} from "../plugins/core-terminal/protocol.js";
+import { NodeStreams, streamRequest } from "./streams.js";
+import type { StreamProvider } from "./streams.js";
+import type {
+  TerminalEvent,
+  TerminalSession,
+} from "../plugins/core-terminal/protocol.js";
+import {
+  openShell,
+  terminalSpawner,
+  terminalStreamProvider,
+} from "../plugins/core-terminal/shell.js";
 import { createServer } from "../api.js";
 import { loadConfig, loomEnv } from "../config.js";
 import { HubError } from "../errors.js";
@@ -175,6 +187,10 @@ function connect(
         socket.terminate();
       else socket.send(data);
     };
+    const providers = new Map<string, StreamProvider>();
+    if (spawnTerminal)
+      providers.set("terminal", terminalStreamProvider(spawnTerminal));
+    const streams = new NodeStreams(providers);
     const relay: McpRelay = (request, parentSignal) =>
       new Promise((resolve, reject) => {
         if (mcpRequests.size >= 64) {
@@ -213,6 +229,7 @@ function connect(
           arch: arch(),
           version: "0.1.0",
           terminal: !!spawnTerminal,
+          streams: [...providers.keys()],
           ...snapshot,
         });
       else send({ type: "catalog.update", ...snapshot });
@@ -239,12 +256,35 @@ function connect(
       shutdown.removeEventListener("abort", stop);
       for (const job of jobs.values()) job.abort();
       for (const id of terminals.keys()) closeTerminal(id);
+      streams.clear();
       resolve(joined);
     });
     socket.on("message", (raw, binary) => {
       try {
         if (binary) throw Error("Unexpected binary node message");
         const frame = parseFrame(raw.toString());
+        if (
+          typeof frame.type === "string" &&
+          frame.type.startsWith("stream.")
+        ) {
+          const command = streamRequest.parse(frame);
+          const { stream_id } = command;
+          const output = (data: JsonObject) =>
+            send({ type: "stream.output", stream_id, data });
+          try {
+            if (command.type === "stream.close") streams.close(stream_id);
+            else if (command.type === "stream.input")
+              streams.input(stream_id, command.data);
+            else streams.open(stream_id, command.stream, command.data, output);
+          } catch (error) {
+            const code =
+              error instanceof Error && error.message === "stream_busy"
+                ? "busy"
+                : "unavailable";
+            output({ type: "error", code });
+          }
+          return;
+        }
         if (
           frame.type === "action.cancel" ||
           frame.type === "http.cancel" ||

@@ -96,6 +96,10 @@ test("serves the SPA and assets from one origin, preserving API and health route
     "<!doctype html><title>nas-hub console</title>",
   );
   await writeFile(join(web, "assets", "app.js"), "console.log('ready');");
+  await writeFile(
+    join(web, "terminal-frame.html"),
+    "<!doctype html><title>Terminal</title>",
+  );
   const admin = "fixture_web_admin_0123456789";
   const agent = "fixture_web_agent_0123456789";
   const app = createServer({
@@ -136,8 +140,21 @@ test("serves the SPA and assets from one origin, preserving API and health route
     assert.ok(
       csp.split(";").some((rule) => rule.trim() === "script-src 'self'"),
     );
+    assert.ok(
+      csp.split(";").some((rule) => rule.trim() === "style-src 'self'"),
+    );
     assert.match(response.body, /nas-hub console/);
   }
+  const frame = await app.inject("/terminal-frame.html");
+  assert.match(frame.body, /Terminal/);
+  assert.match(
+    frame.headers["content-security-policy"],
+    /style-src 'self' 'unsafe-inline'/,
+  );
+  assert.match(
+    frame.headers["content-security-policy"],
+    /frame-ancestors 'self'/,
+  );
   assert.match((await app.inject("/assets/app.js")).body, /console.log/);
   for (const url of [
     "/api",

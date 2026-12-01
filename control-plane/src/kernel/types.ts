@@ -1,4 +1,5 @@
 import type { Readable } from "node:stream";
+import type { WebSocket } from "ws";
 import type { Action, Invocation, JsonObject, Result } from "../contracts.js";
 import type { Hub } from "../hub.js";
 import type { CatalogFilters } from "../registry.js";
@@ -126,6 +127,17 @@ export interface PluginRouteDefinition {
   maxBodyBytes?: number;
   signedWebhook?: (params: Record<string, string>) => string | undefined;
   handler: (request: RouteRequest) => RouteResult | Promise<RouteResult>;
+}
+export interface PluginWebSocket {
+  path: string;
+  connect(
+    socket: WebSocket,
+    context: {
+      actor: Identity;
+      payload: JsonObject;
+      signal: AbortSignal;
+    },
+  ): void | Promise<void>;
 }
 export interface ChannelCapabilities {
   send: boolean;
@@ -412,6 +424,7 @@ export interface PluginContext {
   registerSummary(registration: SummaryRegistration): () => void;
   registerAction(action: RuntimeActionDefinition): void;
   registerRoute(route: PluginRouteDefinition): void;
+  registerWebSocket(route: PluginWebSocket): void;
   registerUiSlot(slot: UiSlot): void;
   registerSecret(value: string): void;
   /** Start background work only once this contribution graph is live. */

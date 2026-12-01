@@ -15,7 +15,21 @@ const errors: Record<string, string> = {
   idle: "终端因空闲已关闭。",
 };
 
-export default function TerminalView({ api }: { api: Api }) {
+function terminalTheme(element: HTMLElement) {
+  const styles = getComputedStyle(element);
+  return {
+    background: styles.getPropertyValue("--terminal-background").trim(),
+    foreground: styles.getPropertyValue("--terminal-foreground").trim(),
+  };
+}
+
+export default function TerminalView({
+  api,
+  theme,
+}: {
+  api: Api;
+  theme: "light" | "dark";
+}) {
   const { t } = useLocale();
   const [targets, setTargets] = useState<TerminalTarget[]>();
   const [target, setTarget] = useState("");
@@ -25,6 +39,7 @@ export default function TerminalView({ api }: { api: Api }) {
   const [status, setStatus] = useState<string | number>("未连接");
   const [error, setError] = useState("");
   const host = useRef<HTMLDivElement>(null);
+  const xterm = useRef<Terminal>(undefined);
   const disconnect = useRef<() => void>(undefined);
 
   useEffect(() => {
@@ -46,18 +61,23 @@ export default function TerminalView({ api }: { api: Api }) {
   }, [api, revision]);
 
   useEffect(() => {
-    if (!host.current || !selection) return;
+    const element = host.current;
+    if (!element || !selection) return;
     const controller = new AbortController();
     const terminal = new Terminal({
       cursorBlink: true,
       scrollback: 2000,
       fontFamily: 'ui-monospace, "Cascadia Code", Consolas, monospace',
-      theme: { background: "#111114", foreground: "#f0f0f1" },
+      theme: terminalTheme(element),
       disableStdin: true,
     });
+    xterm.current = terminal;
     const fit = new FitAddon();
     terminal.loadAddon(fit);
-    terminal.open(host.current);
+    terminal.open(element);
+    const fitVisible = () => {
+      if (element.clientWidth && element.clientHeight) fit.fit();
+    };
     let socket: WebSocket | undefined;
     let ready = false;
     let ended = false;
@@ -93,10 +113,10 @@ export default function TerminalView({ api }: { api: Api }) {
     });
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => fit.fit());
+      frame = requestAnimationFrame(fitVisible);
     });
-    observer.observe(host.current);
-    fit.fit();
+    observer.observe(element);
+    fitVisible();
     void api.terminalTicket(selection.id, controller.signal).then(
       ({ ticket }) => {
         if (controller.signal.aborted) return;
@@ -104,7 +124,7 @@ export default function TerminalView({ api }: { api: Api }) {
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
         socket = new WebSocket(url, ["loom-terminal", ticket]);
         socket.onopen = () => {
-          fit.fit();
+          fitVisible();
           send({ type: "start", ...dimensions() });
         };
         socket.onmessage = ({ data }) => {
@@ -114,7 +134,7 @@ export default function TerminalView({ api }: { api: Api }) {
             ready = true;
             terminal.options.disableStdin = false;
             setStatus("已连接");
-            terminal.focus();
+            if (element.getClientRects().length) terminal.focus();
           } else if (event.type === "output") {
             terminal.write(event.data, () =>
               send({ type: "ack", size: event.data.length }),
@@ -136,6 +156,7 @@ export default function TerminalView({ api }: { api: Api }) {
     return () => {
       ended = true;
       disconnect.current = undefined;
+      xterm.current = undefined;
       controller.abort();
       socket?.close();
       observer.disconnect();
@@ -145,6 +166,10 @@ export default function TerminalView({ api }: { api: Api }) {
       terminal.dispose();
     };
   }, [api, selection]);
+  useEffect(() => {
+    if (xterm.current && host.current)
+      xterm.current.options.theme = terminalTheme(host.current);
+  }, [theme]);
 
   return (
     <section className="terminal-workspace" aria-label={t("终端")}>

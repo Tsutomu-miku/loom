@@ -14,6 +14,9 @@ importers:
       eslint:
         specifier: '9'
         version: 9.39.5(jiti@2.7.0)
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
       prettier:
         specifier: '3'
         version: 3.10.1
@@ -32,6 +35,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: '1'
         version: 1.32.2(zod@4.6.7)
+      '@nas-hub/terminal-runtime':
+        specifier: workspace:*
+        version: link:../terminal-runtime
       ajv:
         specifier: '8'
         version: 8.20.0
@@ -54,6 +60,8 @@ importers:
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
+
+  terminal-runtime:
     optionalDependencies:
       node-pty:
         specifier: 1.2.0-beta.19
@@ -1585,6 +1593,16 @@ packages:
   pkce-challenge@5.0.2:
     resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
     engines: {node: '>=16.20.0'}
+
+  playwright-core@1.65.1:
+    resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.65.1:
+    resolution: {integrity: sha512-vJ1FuoOrNwOKHUIVEvSt3jT1L+wjjDpwhwIstKtfvTh8XIG4FG4bIFuvNdMxi81LGfAhUgUZleVFaOLY4RIUUw==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   postcss@8.5.34:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
@@ -3330,6 +3348,12 @@ snapshots:
       thread-stream: 4.2.1
 
   pkce-challenge@5.0.2: {}
+
+  playwright-core@1.65.1: {}
+
+  playwright@1.65.1:
+    dependencies:
+      playwright-core: 1.65.1
 
   postcss@8.5.34:
     dependencies:

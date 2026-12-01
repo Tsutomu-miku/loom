@@ -17,6 +17,7 @@ import type {
   HostHandler,
   PluginRouteDefinition,
   PluginRunAccess,
+  PluginWebSocket,
   UiSlot,
 } from "./types.js";
 
@@ -41,6 +42,7 @@ export interface Contributions {
   actions: Map<string, HostHandler>;
   definitions: PluginManifest["actions"];
   routes: { route: PluginRouteDefinition; segments: string[] }[];
+  webSockets: Map<string, { route: PluginWebSocket; signal: AbortSignal }>;
   slots: UiSlot[];
   secrets: string[];
   bridges: Set<() => void>;
@@ -91,6 +93,7 @@ export class ContributionRegistry {
       actions: new Map(),
       definitions: [],
       routes: [],
+      webSockets: new Map(),
       slots: [],
       secrets: [],
       bridges: new Set(),
@@ -212,6 +215,18 @@ export class ContributionRegistry {
         )
           throw new Error("Duplicate plugin route");
         record.routes.push({ route, segments: parts });
+      },
+      registerWebSocket: (route) => {
+        register();
+        if (
+          !/^\/[a-zA-Z0-9_-]{1,64}$/.test(route.path) ||
+          typeof route.connect !== "function" ||
+          record.webSockets.has(route.path)
+        )
+          throw new Error("Invalid or duplicate plugin WebSocket");
+        const lifecycle = new AbortController();
+        record.webSockets.set(route.path, { route, signal: lifecycle.signal });
+        record.cleanup.push(() => lifecycle.abort());
       },
       registerUiSlot: (slot) => {
         register();

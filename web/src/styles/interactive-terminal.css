@@ -1,3 +1,26 @@
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+:root {
+  --terminal-background: #111114;
+  --terminal-foreground: #f0f0f1;
+}
+
+:root[data-theme="light"] {
+  --terminal-background: #f8f8fa;
+  --terminal-foreground: #202025;
+}
+
+#root {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+
 .terminal-workspace {
   display: flex;
   flex: 1;
@@ -27,7 +50,7 @@
   overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  background: #111114;
+  background: var(--terminal-background);
 }
 
 .terminal-host {

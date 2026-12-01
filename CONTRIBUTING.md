@@ -25,6 +25,13 @@ pnpm lint
 pnpm test
 ```
 
+验证工作台里的终端切页、真实 PTY 和 CSP 时，请在支持 `node-pty` 的 Linux 或 macOS 上运行 Chromium 回归测试：
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:browser
+```
+
 ## 架构边界与开发约定
 
 1. **保持微内核精简**：控制面（`control-plane/`）只承载通用底座能力与总线抽象，不合入特定业务服务的硬编码逻辑；具体业务能力请作为独立插件发布（参考 [`Tsutomu-miku/loom-plugins`](https://github.com/Tsutomu-miku/loom-plugins)）。

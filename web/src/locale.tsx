@@ -18,22 +18,30 @@ const LocaleContext = createContext<{
 const toEnglish = (text: string) =>
   Object.hasOwn(english, text) ? english[text]! : text;
 
-export function LocaleProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<Locale>(() => {
+export function LocaleProvider({
+  children,
+  locale: controlledLocale,
+}: {
+  children: ReactNode;
+  locale?: Locale;
+}) {
+  const [storedLocale, setLocale] = useState<Locale>(() => {
     try {
       return localStorage.getItem(localeKey) === "en" ? "en" : "zh-CN";
     } catch {
       return "zh-CN";
     }
   });
+  const locale = controlledLocale ?? storedLocale;
   useEffect(() => {
     document.documentElement.lang = locale;
+    if (controlledLocale !== undefined) return;
     try {
       localStorage.setItem(localeKey, locale);
     } catch {
       /* The current tab can still switch languages. */
     }
-  }, [locale]);
+  }, [locale, controlledLocale]);
   return (
     <LocaleContext.Provider
       value={{

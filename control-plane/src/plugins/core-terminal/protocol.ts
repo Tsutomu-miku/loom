@@ -16,7 +16,7 @@ export const terminalMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ack"), size: z.number().int().positive() }),
   ...terminalUpdate.options,
 ]);
-const terminalControl = z.discriminatedUnion("type", [
+export const terminalControl = z.discriminatedUnion("type", [
   ...terminalUpdate.options,
   z.object({ type: z.literal("flow"), paused: z.boolean() }),
 ]);
