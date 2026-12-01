@@ -84,7 +84,7 @@
 宿主在 `web/src/styles/primitives.css` 中提供一套极简、稳定、高密度的 `.lm-*` 类名原语，供宿主页面与**所有标准工作台插件**直接复用。标准插件只需写少量业务布局微调 CSS，**不再各自重造按钮、表单、复选框、卡片、徽标与弹窗**。
 
 ### 3.1 页面骨架（统一左对齐，消灭居中黑边）
-- **`.lm-page`**：`width: 100%; max-width: 1280px; display: grid; gap: 16px;`（**左对齐**，禁止 `margin-inline: auto` 造成宽屏下与顶栏面包屑割裂的悬空感）。
+- **`.lm-page`**：标准工作台内左对齐，占满可用宽度并限制在 `1760px`。其他挂载环境默认限制在 `1280px`。插件可在自己的页面根上用 `--lm-page-max-width` 覆盖上限。
 - **`.lm-page-head`**：`display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;`
   - 左侧：`.lm-title`（`h1`, `16px`, `font-weight: 650`, `letter-spacing: -0.015em`）+ 可选 `.lm-subtitle`（`12px`, `--text-secondary`, `margin-top: 3px`）；
   - 右侧：`.lm-actions`（`display: flex; align-items: center; gap: 6px; flex-wrap: wrap;`）。

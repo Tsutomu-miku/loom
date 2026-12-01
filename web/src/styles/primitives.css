@@ -1,6 +1,6 @@
 .lm-page {
   width: 100%;
-  max-width: var(--lm-page-max-width, 1280px);
+  max-width: var(--lm-page-max-width, var(--lm-page-layout-max-width, 1280px));
   min-width: 0;
   display: grid;
   gap: 16px;

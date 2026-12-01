@@ -1,12 +1,30 @@
 import { reconcileRunRows } from "../../web/src/run-rows.ts";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import { createServer } from "../dist/api.js";
+
+test("standard plugin pages have a responsive cap with a local override", async () => {
+  const [layout, primitives] = await Promise.all([
+    readFile(new URL("../../web/src/styles.css", import.meta.url), "utf8"),
+    readFile(
+      new URL("../../web/src/styles/primitives.css", import.meta.url),
+      "utf8",
+    ),
+  ]);
+  assert.match(
+    layout,
+    /\.stage > \.plugin-slot:not\(\.plugin-slot--full\)\s*{\s*--lm-page-layout-max-width: 1760px/,
+  );
+  assert.match(
+    primitives,
+    /\.lm-page\s*{\s*width: 100%;\s*max-width: var\(--lm-page-max-width, var\(--lm-page-layout-max-width, 1280px\)\)/,
+  );
+});
 
 test("the unified sidebar distinguishes identical plugins across online devices", async (context) => {
   const web = new URL("../../web/", import.meta.url);
