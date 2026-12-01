@@ -20,6 +20,8 @@ function terminalTheme(element: HTMLElement) {
   return {
     background: styles.getPropertyValue("--terminal-background").trim(),
     foreground: styles.getPropertyValue("--terminal-foreground").trim(),
+    cursor: styles.getPropertyValue("--terminal-cursor").trim(),
+    selectionBackground: styles.getPropertyValue("--terminal-selection").trim(),
   };
 }
 

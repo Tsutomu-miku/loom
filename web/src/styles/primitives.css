@@ -58,6 +58,7 @@
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
 }
 
 .lm-card-head {
@@ -80,6 +81,9 @@
   min-width: 0;
   padding: 10px 0;
   border-top: 1px solid var(--border-subtle);
+}
+.lm-list > .lm-row:first-child {
+  border-top: 0;
 }
 
 .lm-row-main {
@@ -107,6 +111,10 @@
   font: 500 var(--text-sm)/1.2 var(--font-sans);
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color var(--control-transition),
+    border-color var(--control-transition),
+    color var(--control-transition);
 }
 
 .lm-btn:not(:disabled):hover {
@@ -179,6 +187,13 @@
   color: var(--text-primary);
   font-size: var(--text-sm);
 }
+:is(.lm-input, .lm-select, .lm-textarea):focus-visible {
+  border-color: var(--accent-focus);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+  transition:
+    border-color var(--control-transition),
+    box-shadow var(--control-transition);
+}
 
 .lm-check,
 .lm-switch {
@@ -225,6 +240,9 @@
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   background: var(--bg-selected);
+  transition:
+    background-color var(--control-transition),
+    border-color var(--control-transition);
 }
 
 .lm-switch-track::after {
@@ -235,16 +253,16 @@
   height: 12px;
   border-radius: 50%;
   background: var(--text-secondary);
-  transition: transform 120ms ease-out;
+  transition: transform var(--control-transition);
 }
 
 .lm-switch[aria-checked="true"] .lm-switch-track {
-  background: var(--accent-focus);
+  background: var(--btn-primary-bg);
 }
 
 .lm-switch[aria-checked="true"] .lm-switch-track::after {
   transform: translateX(14px);
-  background: var(--qr-paper);
+  background: var(--btn-primary-fg);
 }
 
 .lm-badge,
@@ -360,7 +378,7 @@
   border-radius: var(--radius-xl);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-dialog);
 }
 
 .lm-dialog--lg {
@@ -431,13 +449,17 @@
   font-size: var(--text-body);
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    color var(--control-transition),
+    border-color var(--control-transition),
+    background-color var(--control-transition);
 }
 .lm-tab:hover,
 .lm-tab:is([aria-selected="true"], [aria-pressed="true"], .is-active) {
   color: var(--text-primary);
 }
 .lm-tab:is([aria-selected="true"], [aria-pressed="true"], .is-active) {
-  border-bottom-color: var(--text-primary);
+  border-bottom-color: var(--brand-primary);
   font-weight: 600;
 }
 .lm-segmented {

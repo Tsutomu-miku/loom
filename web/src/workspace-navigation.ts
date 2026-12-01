@@ -16,6 +16,47 @@ interface NavItem {
   nodeName?: string;
 }
 
+const standardGroups = [
+  "工作台",
+  "AI 协作",
+  "NAS 运维",
+  "工具与集成",
+  "生活账单",
+  "个人插件",
+  "工作台系统",
+];
+
+function sortGroups<T extends { key: string; order: number }>(a: T, b: T) {
+  const rank = (key: string) => {
+    const position = standardGroups.indexOf(
+      key === "standalone"
+        ? "个人插件"
+        : key.startsWith("slot:")
+          ? key.slice(5)
+          : "",
+    );
+    return position === -1 ? standardGroups.length : position;
+  };
+  return (
+    rank(a.key) - rank(b.key) || a.order - b.order || a.key.localeCompare(b.key)
+  );
+}
+
+export function workspaceHome(manifest: UiManifest | undefined) {
+  if (!manifest) return;
+  const pages = findSlots(manifest, "page").filter(
+    ({ plugin, slot }) =>
+      plugin.enabled &&
+      !plugin.builtin &&
+      (plugin.ui.mode === "module" || plugin.ui.mode === "embed") &&
+      isLocalRoute(slot.route) &&
+      slot.route.startsWith("/p/"),
+  );
+  const preferred =
+    pages.find(({ plugin }) => plugin.id === "nas-dashboard") ?? pages[0];
+  return preferred?.slot.route ?? "/capabilities";
+}
+
 export function toolPath(tool: string, action?: string, nodeId?: string) {
   return nodePath(`/capabilities/${tool}${action ? `/${action}` : ""}`, nodeId);
 }
@@ -126,7 +167,7 @@ export function workspaceNavigation(
     groups.set(key, group);
   }
   return {
-    installed: [...groups.values()].sort((a, b) => a.order - b.order),
+    installed: [...groups.values()].sort(sortGroups),
     system,
   };
 }
@@ -167,6 +208,6 @@ export function unifiedNavigation(
   }
   return {
     system: local.system,
-    installed: [...groups.values()].sort((a, b) => a.order - b.order),
+    installed: [...groups.values()].sort(sortGroups),
   };
 }

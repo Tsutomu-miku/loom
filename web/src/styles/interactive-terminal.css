@@ -6,13 +6,14 @@ body,
 }
 
 :root {
-  --terminal-background: #111114;
-  --terminal-foreground: #f0f0f1;
+  --terminal-background: var(--bg-terminal);
+  --terminal-foreground: var(--text-primary);
+  --terminal-cursor: var(--brand-fg);
+  --terminal-selection: var(--brand-border);
 }
 
 :root[data-theme="light"] {
-  --terminal-background: #f8f8fa;
-  --terminal-foreground: #202025;
+  --terminal-background: var(--bg-surface);
 }
 
 #root {
