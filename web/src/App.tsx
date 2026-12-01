@@ -15,9 +15,17 @@ import {
   Server,
   ShieldCheck,
   Sun,
+  Terminal,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { FormEvent } from "react";
 import { AuthGate, storeToken } from "./auth";
 import { LoomBrand } from "./brand";
@@ -53,6 +61,8 @@ import { Approvals, Catalog, Runs } from "./views";
 import { CommandPalette, ConfirmDialog } from "./dialogs";
 import type { Command } from "./dialogs";
 
+const TerminalView = lazy(() => import("./terminal-view"));
+
 type Page =
   | "home"
   | "catalog"
@@ -61,6 +71,7 @@ type Page =
   | "approvals"
   | "plugins"
   | "nodes"
+  | "terminal"
   | "extension";
 type Route = {
   page: Page;
@@ -78,6 +89,7 @@ const navigationIcons = {
   Puzzle,
   Server,
   ShieldCheck,
+  Terminal,
 };
 const appThemeKey = "nas-hub:theme";
 const isMac = /Mac|iPhone|iPad/i.test(navigator.platform);
@@ -101,7 +113,8 @@ function readRoute(): Route {
       nodeId,
     };
   if (page === "plugins") return { page, nodeId };
-  if (page === "approvals" || page === "nodes") return { page };
+  if (page === "approvals" || page === "nodes" || page === "terminal")
+    return { page };
   if (page === "capabilities")
     return tool
       ? { page: "runner", tool, action, nodeId }
@@ -600,6 +613,11 @@ function Workbench({
     function shortcuts(event: KeyboardEvent) {
       if (event.isComposing || !(event.metaKey || event.ctrlKey)) return;
       if (
+        event.target instanceof Element &&
+        event.target.closest(".terminal-host")
+      )
+        return;
+      if (
         event.key.toLowerCase() === "k" &&
         !document.querySelector("dialog[open]")
       ) {
@@ -1032,7 +1050,8 @@ function Workbench({
           <div className="stage-col">
             <main
               className={
-                page === "extension" && extensionPage?.slot.layout === "full"
+                page === "terminal" ||
+                (page === "extension" && extensionPage?.slot.layout === "full")
                   ? "stage stage--full"
                   : "stage"
               }
@@ -1056,7 +1075,13 @@ function Workbench({
                   {manifest.error}
                 </p>
               )}
-              {page === "nodes" ? (
+              {page === "terminal" ? (
+                <Suspense
+                  fallback={<p className="empty">{t("正在加载终端…")}</p>}
+                >
+                  <TerminalView api={api} />
+                </Suspense>
+              ) : page === "nodes" ? (
                 <Devices
                   api={api}
                   nodes={nodes}

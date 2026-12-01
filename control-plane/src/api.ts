@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { Config } from "./config.js";
 import { Hub, HubError } from "./hub.js";
 import { registerPluginHttp } from "./kernel/http.js";
+import { registerTerminal } from "./terminal/http.js";
 import {
   catalogSchema,
   describeSchema,
@@ -39,7 +40,6 @@ export function createServer(config: Config, { edge = false } = {}) {
       return undefined;
     return `http://${ipv6 ? "[::1]" : "127.0.0.1"}:${address.port}`;
   });
-  if (!edge) hub.nodes.listen(app.server);
   const identity = (request: FastifyRequest, admin = false) => {
     const token = /^Bearer ([!-~]{24,512})$/i.exec(
       request.headers.authorization ?? "",
@@ -56,6 +56,11 @@ export function createServer(config: Config, { edge = false } = {}) {
       throw new HubError(403, "Human administrator required");
     return actor;
   };
+  if (!edge)
+    hub.nodes.listen(
+      app.server,
+      registerTerminal(app, config, hub.nodes, identity),
+    );
 
   app.setErrorHandler((error, _, reply) => {
     if (error instanceof z.ZodError) {
@@ -91,9 +96,10 @@ export function createServer(config: Config, { edge = false } = {}) {
       setHeaders(response) {
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Referrer-Policy", "no-referrer");
+        // xterm.js generates styles for cell layout and colors at runtime.
         response.setHeader(
           "Content-Security-Policy",
-          "default-src 'self'; script-src 'self'; img-src 'self' data: blob: https:; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; frame-src http: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         );
       },
     });

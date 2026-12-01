@@ -9,5 +9,5 @@ const target =
 
 export default defineConfig({
   plugins: [react(), tailwind()],
-  server: { proxy: { "/api": target, "/health": target } },
+  server: { proxy: { "/api": { target, ws: true }, "/health": target } },
 });

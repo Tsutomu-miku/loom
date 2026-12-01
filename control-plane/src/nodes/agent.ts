@@ -3,6 +3,9 @@ import { readFileSync, statSync } from "node:fs";
 import { arch, hostname, platform } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { WebSocket } from "ws";
+import { terminalCommand, terminalLimit } from "../terminal/protocol.js";
+import type { TerminalEvent, TerminalSession } from "../terminal/protocol.js";
+import { openShell, terminalSpawner } from "../terminal/shell.js";
 import { createServer } from "../api.js";
 import { loadConfig, loomEnv } from "../config.js";
 import { HubError } from "../errors.js";
@@ -136,6 +139,7 @@ function connect(
   localToken: string,
   dataDir: string,
   shutdown: AbortSignal,
+  spawnTerminal: ReturnType<typeof terminalSpawner>,
 ) {
   const hub: Hub = app.hub;
   return new Promise<boolean>((resolve) => {
@@ -147,6 +151,12 @@ function connect(
       followRedirects: false,
     });
     const jobs = new Map<string, AbortController>();
+    const terminals = new Map<string, TerminalSession>();
+    const closeTerminal = (id: string) => {
+      const session = terminals.get(id);
+      terminals.delete(id);
+      session?.close();
+    };
     const mcpRequests = new Map<
       string,
       (response: ReturnType<typeof mcpHttpResult.parse>) => void
@@ -202,6 +212,7 @@ function connect(
           os: platform(),
           arch: arch(),
           version: "0.1.0",
+          terminal: !!spawnTerminal,
           ...snapshot,
         });
       else send({ type: "catalog.update", ...snapshot });
@@ -227,6 +238,7 @@ function connect(
       clearInterval(timer);
       shutdown.removeEventListener("abort", stop);
       for (const job of jobs.values()) job.abort();
+      for (const id of terminals.keys()) closeTerminal(id);
       resolve(joined);
     });
     socket.on("message", (raw, binary) => {
@@ -246,7 +258,39 @@ function connect(
           jobs.get(key)?.abort();
           return;
         }
-        if (frame.type === "hub.mcp_http.result") {
+        if (
+          typeof frame.type === "string" &&
+          frame.type.startsWith("terminal.")
+        ) {
+          const command = terminalCommand.parse(frame);
+          const id = command.terminal_id;
+          const emit = (event: TerminalEvent) =>
+            send({ type: "terminal.event", terminal_id: id, event });
+          if (command.type === "terminal.close") closeTerminal(id);
+          else if (command.type === "terminal.control") {
+            try {
+              terminals.get(id)?.control(command.command);
+            } catch {
+              closeTerminal(id);
+              emit({ type: "error", code: "disconnected" });
+            }
+          } else if (!spawnTerminal)
+            emit({ type: "error", code: "unavailable" });
+          else if (terminals.has(id) || terminals.size >= terminalLimit)
+            emit({ type: "error", code: "busy" });
+          else {
+            try {
+              const session = openShell(spawnTerminal, command, (event) => {
+                if (event.type === "exit") closeTerminal(id);
+                emit(event);
+              });
+              terminals.set(id, session);
+              emit({ type: "ready" });
+            } catch {
+              emit({ type: "error", code: "unavailable" });
+            }
+          }
+        } else if (frame.type === "hub.mcp_http.result") {
           const result = mcpHttpResult.parse(frame);
           mcpRequests.get(result.req_id)?.(result);
         } else if (
@@ -393,6 +437,7 @@ export async function runNode(options: Options) {
     nodeSecret: token,
   });
   const app = createServer(config, { edge: true });
+  const spawnTerminal = terminalSpawner(config);
   const shutdown = new AbortController();
   const stop = () => shutdown.abort();
   const reload = () => {
@@ -415,6 +460,7 @@ export async function runNode(options: Options) {
         localToken,
         config.data,
         shutdown.signal,
+        spawnTerminal,
       );
       if (joined) backoff = 1000;
       await delay(backoff + Math.random() * 250, undefined, {

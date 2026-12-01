@@ -62,6 +62,7 @@ export const metadata = z.object({
   os: z.string().min(1).max(32),
   arch: z.string().min(1).max(32),
   version: z.string().min(1).max(32),
+  terminal: z.boolean().optional(),
 });
 const fqn = z.string().regex(/^[a-z][a-z0-9-]{1,48}\.[a-z][a-z0-9_-]{1,48}$/);
 const revision = z.string().regex(/^[0-9a-f]{64}$/);

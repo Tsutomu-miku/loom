@@ -1,3 +1,6 @@
 packages:
   - control-plane
   - web
+
+onlyBuiltDependencies:
+  - node-pty

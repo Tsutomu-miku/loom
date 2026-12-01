@@ -143,6 +143,9 @@ web/src/
 | **远程插件编排** | Center ↔ Daemon | `plugin.manage`、`plugin.manage.result`、`plugin.manage.cancel` | 管理员在中心 `/plugins` 选定远程设备后直接检查/安装/更新/启停/卸载插件，变更完成后远端立即推送 `catalog.update`。 |
 | **跨设备 AI 引擎** | Center ↔ Daemon | `engine.list_models`、`engine.run`、`engine.cancel`、`hub.mcp_http` | 中心插件透明列出并调用远端 AI 引擎；若启用 `mcpBridge`，远端仅通过单次运行绑定的白名单 WSS 代理访问中心 MCP 接口，绝不外泄中心 Token。 |
 | **跨设备摘要聚合** | Center ↔ Daemon | `summary.collect`、`summary.collect.result` | 并发收集在线 Daemon 的摘要卡片，单节点超时独立隔离，安全相对路由自动重写为 `/n/:nodeId/p/...`。 |
+| **交互终端** | Center ↔ Daemon | `terminal.open`、`terminal.control`、`terminal.close`、`terminal.event` | 已启用终端的设备在 `hello` 声明 `terminal: true`。会话绑定该连接，支持键盘输入、尺寸同步和输出流控。 |
+
+终端插件的浏览器连接使用独立的 `/api/v1/terminal/connect`。管理员先用 HTTP 获取绑定目标设备及请求来源的短期单次凭证，再通过 WebSocket 子协议提交凭证。中心将会话连接到本机 PTY 或远程设备的现有 WSS 连接。关闭浏览器会话、设备断链及服务停止均释放 PTY。
 
 ---
 
