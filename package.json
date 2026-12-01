@@ -27,6 +27,7 @@
     "typecheck": "tsc -p control-plane/tsconfig.json --noEmit && pnpm --filter @nas-hub/web typecheck",
     "lint": "eslint . && prettier --check .",
     "test": "pnpm build && node --disable-warning=ExperimentalWarning --test control-plane/test/*.test.mjs",
+    "test:browser": "pnpm build && node --disable-warning=ExperimentalWarning --test web/test/*.test.mjs",
     "start": "node --disable-warning=ExperimentalWarning control-plane/dist/index.js",
     "loom": "node control-plane/dist/cli.js",
     "nas-hub": "node control-plane/dist/cli.js"
@@ -34,6 +35,7 @@
   "devDependencies": {
     "@types/node": "24",
     "eslint": "9",
+    "playwright": "1.65.1",
     "prettier": "3",
     "typescript": "5",
     "typescript-eslint": "8"
