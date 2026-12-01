@@ -74,6 +74,10 @@ export interface PluginContext {
 
 ### 2.2 生命周期与失败隔离铁律
 
+宿主插件在激活后可用 `ctx.actions.catalog/describe/validate/invoke` 查阅、校验和发起动作，通过 `ctx.runs.get/reject` 读取自己的运行或拒绝自己的待审批运行。调用以 `agent:plugin:<id>` 记账，默认无写权限。定时触发可标记 `trigger: "schedule"`，确认类动作仍走人工审批。旧节点继续收到兼容的 `agent` 触发值，中心保留实际触发来源。
+
+`core.run.updated` 在运行写入和状态变更后发出，载荷包括运行 ID、动作、状态、操作者和触发来源。`core.approval.decided` 在审批决定持久化后发出。订阅者应在启动时读取现有运行，并在收到事件后按运行 ID 更新本地状态。
+
 1. **单插件故障绝不拖垮内核**：任意插件的 `plugin.yaml` 非法、依赖缺失或 `apply(ctx)` 抛错时，内核自动回滚该插件已注册的所有贡献点与清理钩子，将其标记为 `status: "error"` 并记录可读错误，其余插件与「插件管理器」照常启动。
 2. **所有注册自动绑定 `dispose`**：插件通过 `ctx.register*`、`ctx.provideService`、`ctx.events.on` 写入的条目都会被内核自动追踪；当插件在 Web 上被禁用或重载时，一键自动注销，防止路由/监听器泄漏。
 3. **权限隔离**：

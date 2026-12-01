@@ -13,6 +13,47 @@ const channel = (id, options = {}) => ({
   ...options,
 });
 
+test("typing is optional, validated and scoped to live channel registrations", async () => {
+  const graph = new ContributionRegistry();
+  const origin = begin(graph, "channel-weixin");
+  const consumer = begin(graph, "consumer");
+  const updates = [];
+  origin.ctx.registerChannel(
+    channel("weixin:main", {
+      capabilities: { send: true, receive: true, typing: true },
+      setTyping: async (update) => updates.push(update),
+    }),
+  );
+  origin.ctx.registerChannel(channel("weixin:legacy"));
+  const typing = {
+    conversationId: "peer",
+    contextToken: "opaque",
+    active: true,
+  };
+  assert.equal(
+    await consumer.ctx.channels.setTyping("weixin:legacy", typing),
+    false,
+  );
+  assert.equal(
+    await consumer.ctx.channels.setTyping("weixin:main", {
+      ...typing,
+      conversationId: "",
+    }),
+    false,
+  );
+  assert.equal(
+    await consumer.ctx.channels.setTyping("weixin:main", typing),
+    true,
+  );
+  assert.deepEqual(updates, [typing]);
+  await graph.dispose("channel-weixin");
+  assert.equal(
+    await consumer.ctx.channels.setTyping("weixin:main", typing),
+    false,
+  );
+  await graph.close();
+});
+
 test("channels register dynamically with scoped lifetimes, timing and ownership", async () => {
   const graph = new ContributionRegistry();
   const first = begin(graph, "channel-weixin");

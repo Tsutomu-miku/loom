@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { createServer } from "../dist/api.js";
@@ -33,6 +34,8 @@ const host = [
   "  state.ctx = ctx;",
   '  ctx.provideService("memory", { readCore: async () => ({user:"fixture", memory:"", updatedAt:""}) });',
   '  ctx.events.on("core.approval.requested", event => state.approvals.push(event.payload));',
+  '  ctx.events.on("core.run.updated", event => state.runs.push(event.payload));',
+  '  ctx.events.on("core.approval.decided", event => state.decisions.push(event.payload));',
   '  for (const risk of ["read", "write", "confirm"]) {',
   '    ctx.registerAction({id:risk,name:risk,description:risk,risk,input_schema:{type:"object",properties:{}},',
   "      handler(_invocation, {log}) {",
@@ -69,7 +72,7 @@ test("local MCP agent observes scopes, approval, safe output and plugin disposal
     }),
   );
   const key = Symbol.for("loom.bridge.test");
-  const state = { approvals: [] };
+  const state = { approvals: [], runs: [], decisions: [] };
   globalThis[key] = state;
   const app = createServer({
     data: join(directory, "data"),
@@ -175,10 +178,53 @@ test("local MCP agent observes scopes, approval, safe output and plugin disposal
   } finally {
     await client.close();
   }
+  const scoped = state.ctx.actions;
+  assert.ok(
+    scoped.catalog({ node_id: "local" }).some(({ id }) => id === fixture.id),
+  );
+  assert.equal(scoped.describe("bridge-proof.read").risk, "read");
+  assert.doesNotThrow(() => scoped.validate("bridge-proof.read", {}));
+  assert.throws(() => scoped.invoke({ fqn: "bridge-proof.write", input: {} }), {
+    statusCode: 403,
+  });
+  const scheduled = scoped.invoke({
+    fqn: "bridge-proof.read",
+    input: {},
+    trigger: "schedule",
+  });
+  const pending = scoped.invoke({
+    fqn: "bridge-proof.confirm",
+    input: {},
+    trigger: "schedule",
+    confirmed: true,
+  });
+  assert.equal(pending.status, "pending_approval");
+  assert.equal(state.ctx.runs.reject(pending.run_id).status, "rejected");
+  assert.equal(state.decisions.at(-1).status, "rejected");
+  for (
+    let attempts = 0;
+    state.ctx.runs.get(scheduled.run_id).status !== "succeeded" &&
+    attempts < 50;
+    attempts++
+  ) {
+    await delay(10);
+  }
+  assert.equal(state.ctx.runs.get(scheduled.run_id).trigger, "schedule");
+  assert.deepEqual(
+    state.runs
+      .filter((r) => r.run_id === scheduled.run_id)
+      .map((r) => [r.status, r.actor, r.trigger]),
+    [
+      ["queued", "agent:plugin:bridge-proof", "schedule"],
+      ["running", "agent:plugin:bridge-proof", "schedule"],
+      ["succeeded", "agent:plugin:bridge-proof", "schedule"],
+    ],
+  );
   noWrite.dispose();
   assert.equal((await request("/catalog", noWrite.env.LOOM_TOKEN)).status, 401);
   assert.equal((await request("/catalog/reload", admin, {})).status, 200);
   assert.equal((await request("/catalog")).status, 401);
+  assert.throws(() => scoped.catalog(), /unavailable/);
 });
 
 test("MCP wait control stays local and never polls approval or zero-wait calls", async () => {
