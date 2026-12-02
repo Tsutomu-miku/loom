@@ -18,6 +18,10 @@ export LOOM_TOOL_CONFIG_FILE="${LOOM_TOOL_CONFIG_FILE:-${NASHUB_TOOL_CONFIG_FILE
 export LOOM_DATA_DIR="${LOOM_DATA_DIR:-${NASHUB_DATA_DIR:-$root/data}}"
 export LOOM_HOST="${LOOM_HOST:-${NASHUB_HOST:-0.0.0.0}}"
 export LOOM_PORT="${LOOM_PORT:-${NASHUB_PORT:-3090}}"
+if [ -r "$root/secrets/edge-ingress.secret" ] && [ -r "$root/secrets/edge-ingress.host" ]; then
+  export LOOM_EDGE_SECRET_FILE="${LOOM_EDGE_SECRET_FILE:-$root/secrets/edge-ingress.secret}"
+  export LOOM_EDGE_PUBLIC_HOST="${LOOM_EDGE_PUBLIC_HOST:-$(cat "$root/secrets/edge-ingress.host")}"
+fi
 if [ -r "$root/secrets/github.token" ]; then
   export LOOM_GITHUB_TOKEN_FILE="${LOOM_GITHUB_TOKEN_FILE:-${NASHUB_GITHUB_TOKEN_FILE:-$root/secrets/github.token}}"
 fi

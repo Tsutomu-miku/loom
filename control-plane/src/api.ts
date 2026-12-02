@@ -1,4 +1,6 @@
 import { Readable } from "node:stream";
+import { createServer as httpServer } from "node:http";
+import type { Server } from "node:http";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import fastifyStatic from "@fastify/static";
@@ -12,6 +14,7 @@ import { Upgrades } from "./kernel/upgrades.js";
 import { registerPluginWebSockets } from "./kernel/websocket.js";
 import { nativePlugins } from "./plugins/native.js";
 import { registerGateway } from "./gateway/http.js";
+import { edgePort } from "./gateway/edge.js";
 import { Gateway } from "./gateway/service.js";
 import {
   accessScope,
@@ -38,12 +41,22 @@ const index = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const runParams = getSchema.pick({ run_id: true });
 
 export function createServer(config: Config, { edge = false } = {}) {
-  const app = Fastify({
+  let edgeRequest: ReturnType<typeof registerGateway> | undefined;
+  const app = Fastify<Server>({
     logger: false,
     bodyLimit: 512 * 1024,
     forceCloseConnections: "idle",
+    ...(config.edgeIngress &&
+      !edge && {
+        serverFactory: (handle) =>
+          httpServer((request, response) => {
+            if (!edgeRequest?.(request, response)) handle(request, response);
+          }),
+      }),
   });
-  const gateway = edge ? undefined : new Gateway(new TrafficMeter(config.data));
+  const gateway = edge
+    ? undefined
+    : new Gateway(new TrafficMeter(config.data), Date.now, config.edgeIngress);
   const hub = new Hub(
     config,
     () => {
@@ -73,10 +86,18 @@ export function createServer(config: Config, { edge = false } = {}) {
   };
   if (gateway) {
     const inbound = meterHttp(app, gateway.meter);
-    const upgrades = new Upgrades(app.server, (request, socket, head) =>
-      gateway.meter.watchSocket(socket, request, head),
-    );
-    registerGateway(
+    const upgrades = new Upgrades(app.server, (request, socket, head) => {
+      const port = edgePort(request, gateway);
+      if (port === null) return;
+      const slug = port === undefined ? undefined : gateway.atPort(port)?.slug;
+      gateway.meter.watchSocket(
+        socket,
+        request,
+        head,
+        port === undefined ? undefined : slug ? "proxy:" + slug : "loom:edge",
+      );
+    });
+    edgeRequest = registerGateway(
       app,
       gateway,
       upgrades,

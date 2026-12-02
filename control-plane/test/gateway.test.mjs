@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpServer, request } from "node:http";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +26,15 @@ const forwarded = {
   "x-forwarded-for": "203.0.113.42",
   "x-forwarded-proto": "https",
 };
-async function fixture(t) {
+const secret = "1".repeat(64);
+const publicHost = "edge.example.test";
+const edgeHeaders = (port) => ({
+  ...forwarded,
+  host: publicHost + ":" + port,
+  "x-loom-edge-port": String(port),
+  "x-loom-edge-secret": secret,
+});
+async function fixture(t, edge = false) {
   const data = await mkdtemp(join(tmpdir(), "loom-gateway-"));
   const ip = Object.values(networkInterfaces())
     .flat()
@@ -81,6 +89,9 @@ async function fixture(t) {
   const body = join(data, "tools");
   await mkdir(body);
   const app = createServer({
+    ...(edge && {
+      edgeIngress: { hostname: publicHost, secret: Buffer.from(secret, "hex") },
+    }),
     data,
     tools: body,
     mock: true,
@@ -101,7 +112,39 @@ async function fixture(t) {
     await rm(data, { recursive: true, force: true });
   });
   const own = await app.listen({ host: "127.0.0.1", port: 0 });
-  const send = (path, init) => fetch(own + path, init);
+  const send = (path, init = {}) => {
+    if (!init.headers?.host) return fetch(own + path, init);
+    return new Promise((resolve, reject) => {
+      const req = request(
+        own + path,
+        {
+          method: init.method,
+          headers: {
+            ...init.headers,
+            ...(init.body && { "content-length": init.body.length }),
+          },
+        },
+        (response) => {
+          const headers = new Headers();
+          for (let i = 0; i < response.rawHeaders.length; i += 2)
+            headers.append(response.rawHeaders[i], response.rawHeaders[i + 1]);
+          const chunks = [];
+          response.on("data", (chunk) => chunks.push(chunk));
+          response.on("error", reject);
+          response.on("end", () =>
+            resolve(
+              new Response(Buffer.concat(chunks), {
+                status: response.statusCode,
+                headers,
+              }),
+            ),
+          );
+        },
+      );
+      req.on("error", reject);
+      req.end(init.body);
+    });
+  };
   async function session({
     token = admin,
     secure = false,
@@ -155,6 +198,202 @@ test("proxy cookie is scoped and unauthenticated path responses are uniform", as
   );
   assert.equal(
     (await send("/proxy/nonexistent/", { headers: { cookie: signed } })).status,
+    401,
+  );
+});
+
+test("trusted public ports forward HTTP and WebSocket before control routes and meter the application", async (t) => {
+  const { app, own, ip, upstream, records, send, session } = await fixture(
+    t,
+    true,
+  );
+  const gateway = app.hub.kernel["graph"]["services"].get("gateway").value;
+  const settings = {
+    slug: "media",
+    name: "Media",
+    ingressMode: "port",
+    publicPort: 8443,
+    allowPublic: true,
+    targetUrl: "http://" + ip + ":" + upstream.address().port + "/base",
+  };
+  await gateway.put(settings, "fixture");
+  await assert.rejects(
+    gateway.put({ ...settings, slug: "second" }, "fixture"),
+    { statusCode: 409 },
+  );
+  await assert.rejects(
+    gateway.put({ ...settings, publicPort: 13081 }, "fixture"),
+  );
+  await assert.rejects(
+    gateway.put(
+      {
+        ...settings,
+        ingressMode: "path",
+        publicPort: undefined,
+        authMode: "native",
+      },
+      "fixture",
+    ),
+  );
+  gateway.updateSettings({ publicEnabled: true }, "fixture");
+  const headers = edgeHeaders(8443);
+  const cookie = (await session()).headers.get("set-cookie").split(";")[0];
+  const protectedRoute = await send("/api/v1/catalog", {
+    headers: {
+      ...headers,
+      authorization: "Bearer " + admin,
+      cookie: cookie + "; loom_edge_session_other=dead; native_session=kept",
+    },
+  });
+  assert.equal(await protectedRoute.text(), "OK");
+  assert.equal(protectedRoute.headers.get("x-nashub-role"), null);
+  assert.deepEqual(records.at(-1), {
+    path: "/base/api/v1/catalog",
+    cookies: "native_session=kept",
+    auth: undefined,
+  });
+  assert.equal(
+    (
+      await send("/health", {
+        headers: { ...headers, "x-loom-edge-secret": "0".repeat(64) },
+      })
+    ).status,
+    404,
+  );
+  assert.equal(
+    (await send("/health", { headers: { ...forwarded, host: headers.host } }))
+      .status,
+    404,
+  );
+  assert.equal(
+    (await send("/health", { headers: edgeHeaders(8444) })).status,
+    404,
+  );
+  assert.deepEqual(await (await send("/health")).json(), { ok: true });
+  assert.equal(
+    (await send("/proxy/media/", { headers: { cookie } })).status,
+    404,
+  );
+  const redirect = await send("/redirect", { headers, redirect: "manual" });
+  assert.equal(
+    redirect.headers.get("location"),
+    "https://" + publicHost + ":8443/next?x=1",
+  );
+  assert.deepEqual(redirect.headers.getSetCookie(), [
+    "my_login=abc; Secure; Path=/",
+  ]);
+  assert.doesNotMatch(
+    redirect.headers.get("content-security-policy"),
+    /sandbox/,
+  );
+  assert.equal(redirect.headers.get("service-worker-allowed"), null);
+  const response = await send("/large", {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/octet-stream" },
+    body: Buffer.alloc(768_000),
+  });
+  assert.equal((await response.arrayBuffer()).byteLength, 768_777);
+  const peer = new WebSocket(
+    own.replace(/^http/, "ws") + "/api/v1/terminal/connect",
+    {
+      headers,
+      origin: "https://" + publicHost + ":8443",
+    },
+  );
+  await once(peer, "open");
+  peer.send("a fixture frame");
+  const [message] = await once(peer, "message");
+  assert.equal(message.toString(), "a fixture frame");
+  assert.equal(records.at(-1).path, "/base/api/v1/terminal/connect");
+  const closed = once(peer, "close");
+  gateway.updateSettings(
+    { monthlyQuotaGb: 0.0001, autoBlockOnQuota: true },
+    "fixture",
+  );
+  await closed;
+  assert.equal((await send("/", { headers })).status, 404);
+  assert.equal((await send("/health")).status, 200);
+  const traffic = gateway
+    .traffic()
+    .apps.find((row) => row.appKey === "proxy:media");
+  assert.ok(traffic.ingressBytes > 768_000 && traffic.egressBytes > 768_777);
+});
+
+test("a gated port requires an admin ticket, rejects replay, and revokes on Loom logout", async (t) => {
+  const { app, ip, upstream, send, session } = await fixture(t, true);
+  const gateway = app.hub.kernel["graph"]["services"].get("gateway").value;
+  for (const [slug, publicPort] of [
+    ["media", 8443],
+    ["other", 8444],
+  ]) {
+    await gateway.put(
+      {
+        slug,
+        name: slug,
+        publicPort,
+        ingressMode: "port",
+        authMode: "loom",
+        allowPublic: true,
+        targetUrl: "http://" + ip + ":" + upstream.address().port,
+      },
+      "fixture",
+    );
+  }
+  gateway.updateSettings({ publicEnabled: true }, "fixture");
+  const issue = (token) =>
+    send("/api/v1/gateway/port-ticket", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + token,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ slug: "media", browserId }),
+    });
+  const headers = edgeHeaders(8443);
+  assert.equal((await send("/", { headers })).status, 401);
+  await session();
+  assert.equal((await issue(runner)).status, 403);
+  const { entry, ticket } = await (await issue(admin)).json();
+  assert.equal(entry, "https://" + publicHost + ":8443/");
+  const path = "/.well-known/loom-proxy-ticket?ticket=" + ticket;
+  assert.equal(
+    (await send(path, { headers: edgeHeaders(8444), redirect: "manual" }))
+      .status,
+    404,
+  );
+  const exchange = await send(path, { headers, redirect: "manual" });
+  assert.equal(exchange.status, 303);
+  assert.equal(exchange.headers.get("referrer-policy"), "no-referrer");
+  assert.match(
+    exchange.headers.get("set-cookie"),
+    /^loom_edge_session_media=[a-f0-9]{64}; HttpOnly; Secure; SameSite=Lax; Path=\//,
+  );
+  const cookie = exchange.headers.get("set-cookie").split(";")[0];
+  assert.equal((await send(path, { headers, redirect: "manual" })).status, 404);
+  assert.equal(
+    (await send("/", { headers: { ...headers, cookie } })).status,
+    200,
+  );
+  assert.equal(
+    (await send("/", { headers: { ...edgeHeaders(8444), cookie } })).status,
+    401,
+  );
+  assert.equal(
+    (await send("/api/v1/catalog", { headers: { cookie } })).status,
+    401,
+  );
+  assert.equal(
+    (
+      await send("/", {
+        method: "POST",
+        headers: { ...headers, cookie, origin: "https://other.example" },
+      })
+    ).status,
+    403,
+  );
+  await session({ method: "DELETE" });
+  assert.equal(
+    (await send("/", { headers: { ...headers, cookie } })).status,
     401,
   );
 });

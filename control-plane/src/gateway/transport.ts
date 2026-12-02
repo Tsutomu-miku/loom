@@ -11,7 +11,10 @@ import type { resolveTarget } from "./targets.js";
 import { isHttps } from "./traffic.js";
 
 type Endpoint = Awaited<ReturnType<typeof resolveTarget>>;
-const internalCookie = /^(?:loom_proxy_session|nashub_modules)$/i;
+export const portCookiePrefix = "loom_edge_session_";
+const internalCookie = (name: string) =>
+  /^(?:loom_proxy_session|nashub_modules|nas-hub:token)$/i.test(name) ||
+  name.toLowerCase().startsWith(portCookiePrefix);
 const hopHeaders = new Set([
   "connection",
   "proxy-connection",
@@ -97,6 +100,7 @@ export function requestHeaders(
   prefix: string,
   isLoomToken: (token: string) => boolean,
   upgrade = false,
+  port = false,
 ): OutgoingHttpHeaders {
   const headers: OutgoingHttpHeaders = {};
   const announced = new Set(headerTokens(request.headers.connection));
@@ -118,13 +122,17 @@ export function requestHeaders(
   const cookies = request.headers.cookie
     ?.split(";")
     .map((item) => item.trim())
-    .filter(
-      (item) => !internalCookie.test(item.split("=", 1)[0]?.trim() ?? ""),
-    );
+    .filter((item) => !internalCookie(item.split("=", 1)[0]?.trim() ?? ""));
   if (cookies?.length) headers.cookie = cookies.join("; ");
   headers.host = keepHost ? request.headers.host : target.host;
-  headers["x-forwarded-prefix"] = prefix;
+  if (prefix) headers["x-forwarded-prefix"] = prefix;
   headers["x-forwarded-proto"] = isHttps(request) ? "https" : "http";
+  if (port) {
+    const client = request.headers["x-forwarded-for"];
+    if (typeof client === "string" && isIP(client))
+      headers["x-forwarded-for"] = client;
+    headers["x-forwarded-host"] = request.headers.host;
+  }
   if (request.headers.origin) headers.origin = target.origin;
   if (upgrade) {
     headers.connection = "Upgrade";
@@ -136,8 +144,7 @@ export function requestHeaders(
 export function cookie(value: string, path: string, secure: boolean) {
   const [pair, ...attributes] = value.split(";").map((item) => item.trim());
   const name = pair?.split("=", 1)[0]?.trim();
-  if (!pair || !name || !pair.includes("=") || internalCookie.test(name))
-    return;
+  if (!pair || !name || !pair.includes("=") || internalCookie(name)) return;
   const kept = attributes.filter(
     (item) => !/^(?:domain\s*=|path\s*=)/i.test(item),
   );
@@ -194,6 +201,7 @@ export function responseHeaders(
   prefix: string,
   currentOrigin: string,
   upgrade = false,
+  port = false,
 ): OutgoingHttpHeaders {
   const output: OutgoingHttpHeaders = {};
   const announced = new Set(headerTokens(input.connection));
@@ -208,14 +216,18 @@ export function responseHeaders(
       continue;
     output[name] = value;
   }
-  if (input.location)
-    output.location = location(
+  if (input.location) {
+    const redirect = location(
       input.location,
       target,
       path,
       prefix,
       currentOrigin,
     );
+    if (redirect)
+      output.location =
+        port && redirect.startsWith("/") ? currentOrigin + redirect : redirect;
+  }
   const cookies = input["set-cookie"]?.flatMap(
     (value) =>
       cookie(value, prefix + "/", currentOrigin.startsWith("https:")) ?? [],
@@ -228,9 +240,10 @@ export function responseHeaders(
     `script-src ${source} 'unsafe-inline'; style-src ${source} 'unsafe-inline'; img-src ${source} data: blob:; ` +
     `font-src ${source} data:; media-src ${source} blob:; connect-src ${source} ${ws}; ` +
     `form-action ${source}; base-uri ${source}; frame-ancestors 'none'; worker-src 'none'; object-src 'none'`;
-  const policies = [input["content-security-policy"], policy].filter(
-    (value): value is string => Boolean(value),
-  );
+  const policies = [
+    input["content-security-policy"],
+    port ? "frame-ancestors 'none'" : policy,
+  ].filter((value): value is string => Boolean(value));
   output["content-security-policy"] = policies.join(", ");
   output["x-frame-options"] = "DENY";
   output["x-content-type-options"] = "nosniff";

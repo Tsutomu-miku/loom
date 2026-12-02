@@ -1,18 +1,27 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { STATUS_CODES } from "node:http";
 import type { Duplex } from "node:stream";
 import { pipeline, Transform } from "node:stream";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Upgrades } from "../kernel/upgrades.js";
 import type { Identity } from "../store.js";
-import { Gateway, proxyCookie, sessionAge } from "./service.js";
+import { edgePort } from "./edge.js";
+import {
+  Gateway,
+  portTicketPath,
+  proxyCookie,
+  sessionAge,
+  slugSchema,
+} from "./service.js";
 import type { ProxyApplication } from "./service.js";
 import { resolveTarget, targetUrl } from "./targets.js";
-import { accessScope, isHttps } from "./traffic.js";
+import { accessScope, isHttps, meterRequest } from "./traffic.js";
 import {
   dial,
   origin,
   parsePath,
+  portCookiePrefix,
   requestHeaders,
   responseHeaders,
   upstreamPath,
@@ -37,13 +46,23 @@ const unavailable =
   '<!doctype html><html lang="zh"><meta charset="utf-8"><title>Loom</title><p>反代应用暂时不可用。</p><a href="/">返回 Loom</a></html>';
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 
-function getCookie(request: IncomingMessage) {
+function getCookie(request: IncomingMessage, name = proxyCookie) {
   return request.headers.cookie
     ?.split(";")
     .map((value) => value.trim())
-    .find((value) => value.startsWith(proxyCookie + "="))
-    ?.slice(proxyCookie.length + 1);
+    .find((value) => value.startsWith(name + "="))
+    ?.slice(name.length + 1);
 }
+const ticketInput = props.omit({ renew: true }).extend({ slug: slugSchema });
+
+type Access = {
+  application: ProxyApplication;
+  boundary: string;
+  prefix: string;
+  isPublic: boolean;
+  session?: string;
+  route: { suffix?: string; search: string };
+};
 function setCookie(request: IncomingMessage, token: string, expiry: number) {
   return (
     proxyCookie +
@@ -102,20 +121,54 @@ export function registerGateway(
       .header("cache-control", "no-store")
       .send(gateway.revokeAll(actor.actor));
   });
+  app.post("/api/v1/gateway/port-ticket", (request, reply) => {
+    const actor = authenticate(request, true);
+    const { browserId, slug } = ticketInput.parse(request.body);
+    return reply
+      .header("cache-control", "no-store")
+      .send(gateway.issuePortTicket(slug, actor.actor, browserId));
+  });
 
   function authorize(
     request: IncomingMessage,
     upgrade = false,
-  ):
-    | { status: number }
-    | {
-        application: ProxyApplication;
-        boundary: string;
-        prefix: string;
-        isPublic: boolean;
-        session: string;
-        route: NonNullable<ReturnType<typeof parsePath>>;
-      } {
+    port?: number | null,
+  ): { status: number } | Access {
+    if (port !== undefined) {
+      const application = port === null ? undefined : gateway.atPort(port);
+      const boundary = origin(request);
+      const [suffix, search = ""] = (request.url ?? "").split(/\?(.*)/s, 2);
+      if (
+        !application?.enabled ||
+        !boundary ||
+        !/^\/(?!\/)/.test(suffix ?? "") ||
+        !gateway.publicAllowed(application)
+      )
+        return { status: 404 };
+      const session =
+        application.authMode === "loom"
+          ? gateway.approvePort(
+              application,
+              getCookie(request, portCookiePrefix + application.slug),
+            )
+          : undefined;
+      if (application.authMode === "loom" && !session) return { status: 401 };
+      const source = request.headers.origin;
+      if (
+        (upgrade || !safeMethods.has(request.method ?? "")) &&
+        (source !== undefined || application.authMode === "loom") &&
+        source !== boundary
+      )
+        return { status: 403 };
+      return {
+        application,
+        boundary,
+        prefix: "",
+        isPublic: true,
+        session,
+        route: { suffix, search: search ? "?" + search : "" },
+      };
+    }
     const session = gateway.approve(getCookie(request));
     if (!session) {
       gateway.denied("session");
@@ -128,6 +181,7 @@ export function registerGateway(
     if (
       !route ||
       !application?.enabled ||
+      application.ingressMode !== "path" ||
       !boundary ||
       (isPublic && !gateway.publicAllowed(application))
     ) {
@@ -156,13 +210,21 @@ export function registerGateway(
     return { application, boundary, prefix, isPublic, session, route };
   }
 
-  const respond = (response: ServerResponse, status: number) => {
+  const respond = (response: ServerResponse, status: number, port = false) => {
     if (response.headersSent) {
       response.destroy();
       return;
     }
     response.writeHead(status, baseHeaders);
-    response.end(status === 401 ? loginPage : unavailable);
+    response.end(
+      port
+        ? status === 401
+          ? "Open this application from Loom."
+          : "Application unavailable."
+        : status === 401
+          ? loginPage
+          : unavailable,
+    );
   };
   const discard = (request: IncomingMessage) => {
     const record = inbound.get(request);
@@ -170,10 +232,47 @@ export function registerGateway(
     request.resume();
   };
 
-  async function forward(request: IncomingMessage, response: ServerResponse) {
-    const access = authorize(request);
+  async function forward(
+    request: IncomingMessage,
+    response: ServerResponse,
+    port?: number | null,
+  ) {
+    const isPort = port !== undefined;
+    const entry = typeof port === "number" ? gateway.atPort(port) : undefined;
+    const ticket =
+      /^\/\.well-known\/loom-proxy-ticket\?ticket=([a-f0-9]{64})$/.exec(
+        request.url ?? "",
+      );
+    if (isPort && (request.url ?? "").split("?", 1)[0] === portTicketPath) {
+      const token =
+        entry?.enabled &&
+        entry.authMode === "loom" &&
+        gateway.publicAllowed(entry) &&
+        request.method === "GET" &&
+        ticket
+          ? gateway.redeemPortTicket(entry, ticket[1]!)
+          : undefined;
+      if (token && entry) {
+        response.writeHead(303, {
+          ...baseHeaders,
+          location: "/",
+          "referrer-policy": "no-referrer",
+          "set-cookie":
+            portCookiePrefix +
+            entry.slug +
+            "=" +
+            token +
+            "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=" +
+            sessionAge,
+        });
+        response.end();
+      } else respond(response, 404, true);
+      discard(request);
+      return;
+    }
+    const access = authorize(request, false, port);
     if ("status" in access) {
-      respond(response, access.status);
+      respond(response, access.status, isPort);
       discard(request);
       return;
     }
@@ -196,10 +295,9 @@ export function registerGateway(
     // session or change its target while DNS is in flight.
     if (
       gateway.get(application.slug) !== application ||
-      !gateway.approve(getCookie(request)) ||
-      (isPublic && !gateway.publicAllowed(application))
+      "status" in authorize(request, false, port)
     ) {
-      respond(response, 404);
+      respond(response, 404, isPort);
       discard(request);
       return;
     }
@@ -208,7 +306,7 @@ export function registerGateway(
       prefix,
       route.suffix,
       route.search,
-      application.stripPrefix,
+      isPort || application.stripPrefix,
     );
     const call = dial(target, pinned, application.insecureTls, {
       method: request.method,
@@ -219,6 +317,8 @@ export function registerGateway(
         application.preserveHost,
         prefix,
         isLoomToken,
+        false,
+        isPort,
       ),
     });
     const remove = gateway.observe(application.slug, isPublic, session, () => {
@@ -230,12 +330,21 @@ export function registerGateway(
       call.destroy();
     });
     call.setTimeout(120_000, () => call.destroy());
-    call.once("error", () => respond(response, 502));
+    call.once("error", () => respond(response, 502, isPort));
     call.once("response", (upstream) => {
-      response.writeHead(
-        upstream.statusCode ?? 502,
-        responseHeaders(upstream.headers, target, path, prefix, boundary),
+      const headers = responseHeaders(
+        upstream.headers,
+        target,
+        path,
+        prefix,
+        boundary,
+        false,
+        isPort,
       );
+      for (const [name, value] of Object.entries(headers)) {
+        if (value !== undefined) response.setHeader(name, value);
+      }
+      response.writeHead(upstream.statusCode ?? 502);
       pipeline(upstream, response, () => {});
     });
     const record = inbound.get(request);
@@ -272,12 +381,14 @@ export function registerGateway(
 
   const refuse = (socket: Duplex, status: number) =>
     socket.end(
-      `HTTP/1.1 ${status} ${status === 401 ? "Unauthorized" : "Unavailable"}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Robots-Tag: noindex, nofollow\r\nContent-Length: 0\r\n\r\n`,
+      `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Robots-Tag: noindex, nofollow\r\nContent-Length: 0\r\n\r\n`,
     );
 
   upgrades.register((request, socket, head) => {
-    if (!/^\/proxy(?:\/|\?|$)/.test(request.url ?? "")) return false;
-    const access = authorize(request, true);
+    const port = edgePort(request, gateway);
+    const isPort = port !== undefined;
+    if (!isPort && !/^\/proxy(?:\/|\?|$)/.test(request.url ?? "")) return false;
+    const access = authorize(request, true, port);
     if ("status" in access) {
       refuse(socket, access.status);
       return true;
@@ -298,8 +409,7 @@ export function registerGateway(
       if (socket.destroyed) return;
       if (
         gateway.get(application.slug) !== application ||
-        !gateway.approve(getCookie(request)) ||
-        (isPublic && !gateway.publicAllowed(application))
+        "status" in authorize(request, true, port)
       ) {
         refuse(socket, 404);
         return;
@@ -309,7 +419,7 @@ export function registerGateway(
         prefix,
         route.suffix!,
         route.search,
-        application.stripPrefix,
+        isPort || application.stripPrefix,
       );
       const call = dial(target, pinned, application.insecureTls, {
         method: "GET",
@@ -321,6 +431,7 @@ export function registerGateway(
           prefix,
           isLoomToken,
           true,
+          isPort,
         ),
       });
       let peer: Duplex | undefined;
@@ -343,7 +454,15 @@ export function registerGateway(
       call.once("error", () => refuse(socket, 502));
       call.once("response", (response) => {
         response.destroy();
-        refuse(socket, 502);
+        refuse(
+          socket,
+          isPort &&
+            response.statusCode &&
+            response.statusCode >= 400 &&
+            response.statusCode < 500
+            ? response.statusCode
+            : 502,
+        );
       });
       call.once("upgrade", (response, upstream, received) => {
         peer = upstream;
@@ -357,6 +476,7 @@ export function registerGateway(
           prefix,
           boundary,
           true,
+          isPort,
         );
         socket.write(
           "HTTP/1.1 101 Switching Protocols\r\n" +
@@ -382,4 +502,25 @@ export function registerGateway(
     });
     return true;
   });
+  return (request: IncomingMessage, response: ServerResponse) => {
+    const port = edgePort(request, gateway);
+    if (port === undefined) return false;
+    const slug = port === null ? undefined : gateway.atPort(port)?.slug;
+    if (port !== null)
+      inbound.set(
+        request,
+        meterRequest(
+          gateway.meter,
+          slug ? "proxy:" + slug : "loom:edge",
+          request,
+          response,
+        ),
+      );
+    void forward(request, response, port).catch(() => {
+      gateway.denied("upstream");
+      respond(response, 502, true);
+      discard(request);
+    });
+    return true;
+  };
 }

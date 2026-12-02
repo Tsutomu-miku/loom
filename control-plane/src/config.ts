@@ -49,6 +49,25 @@ export function loadConfig(overrides: Overrides = {}) {
   }
   if (githubToken && !token.safeParse(githubToken).success)
     throw new Error("Invalid GitHub token configuration");
+  const edgeSecretFile = overrides.edge
+    ? undefined
+    : loomEnv("EDGE_SECRET_FILE");
+  let edgeIngress: { secret: Buffer; hostname: string } | undefined;
+  if (edgeSecretFile) {
+    const stat = statSync(edgeSecretFile);
+    if (!stat.isFile() || (stat.mode & 0o777) !== 0o600)
+      throw new Error("Edge ingress secret file must have mode 0600");
+    const secret = readFileSync(edgeSecretFile, "utf8").trim();
+    const hostname = loomEnv("EDGE_PUBLIC_HOST")?.trim().toLowerCase();
+    if (
+      !/^[a-f0-9]{64}$/.test(secret) ||
+      !hostname ||
+      !/^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])$/.test(hostname) ||
+      !URL.canParse("https://" + hostname + ":8443/")
+    )
+      throw new Error("Invalid Edge ingress secret or public host");
+    edgeIngress = { secret: Buffer.from(secret, "hex"), hostname };
+  }
   const keyFile = loomEnv("GITHUB_SSH_KEY_FILE");
   const repository = loomEnv("GITHUB_SSH_REPOSITORY");
   const knownHosts = loomEnv("GITHUB_SSH_KNOWN_HOSTS");
@@ -135,16 +154,27 @@ export function loadConfig(overrides: Overrides = {}) {
     terminal: loomEnv("TERMINAL") === "1",
     web: hasWeb && !overrides.edge ? web : undefined,
     nodeSecret: overrides.nodeSecret,
+    edgeIngress,
   };
 }
 
 export type Config = Omit<
   ReturnType<typeof loadConfig>,
-  "githubToken" | "githubDeployKey" | "gitProxy" | "nodeSecret" | "terminal"
+  | "githubToken"
+  | "githubDeployKey"
+  | "gitProxy"
+  | "nodeSecret"
+  | "terminal"
+  | "edgeIngress"
 > &
   Partial<
     Pick<
       ReturnType<typeof loadConfig>,
-      "githubToken" | "githubDeployKey" | "gitProxy" | "nodeSecret" | "terminal"
+      | "githubToken"
+      | "githubDeployKey"
+      | "gitProxy"
+      | "nodeSecret"
+      | "terminal"
+      | "edgeIngress"
     >
   >;
