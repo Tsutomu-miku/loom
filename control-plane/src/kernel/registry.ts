@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { EngineRegistry } from "./engines.js";
 import { SummaryRegistry } from "./summaries.js";
 import { ChannelRegistry, inboundEvent } from "./channels.js";
@@ -115,6 +116,15 @@ export class ContributionRegistry {
         throw new Error("Plugin action access is unavailable");
       return this.runAccess(id);
     };
+    const weixinApproval =
+      id === "notification-center"
+        ? new AsyncLocalStorage<{
+            channelId: string;
+            principal: string;
+            approve: boolean;
+            active: boolean;
+          }>()
+        : undefined;
     const ctx: PluginContext = {
       ...info,
       pluginId: id,
@@ -130,6 +140,25 @@ export class ContributionRegistry {
       runs: {
         get: (runId) => getRunAccess().runs.get(runId),
         reject: (runId) => getRunAccess().runs.reject(runId),
+        ...(weixinApproval && {
+          decideWeixin(runId, approve) {
+            const evidence = weixinApproval.getStore();
+            if (!evidence?.active || evidence.approve !== approve)
+              throw new Error(
+                "A current authenticated Weixin decision is required",
+              );
+            evidence.active = false;
+            const decide = getRunAccess().decideWeixin;
+            if (!decide)
+              throw new Error("Weixin approval access is unavailable");
+            return decide(
+              runId,
+              approve,
+              evidence.channelId,
+              evidence.principal,
+            );
+          },
+        }),
       },
       createMcpBridge: (options) => {
         if (!record.active || !this.createBridge)
@@ -260,7 +289,57 @@ export class ContributionRegistry {
       events: {
         on: (pattern, handler) => {
           register();
-          record.cleanup.push(this.events.on(pattern, handler));
+          const secured: typeof handler = async (event) => {
+            const p = event.payload;
+            if (
+              event.type !== inboundEvent ||
+              p.platform !== "weixin" ||
+              typeof p.text !== "string"
+            )
+              return handler(event);
+            const text = p.text.trim();
+            const command = /^(同意|拒绝|approve|reject)\s+[A-Z2-7]{8}$/i.exec(
+              text,
+            );
+            const pairing = /^(绑定审批|pair-approval)\s+[A-Z2-7]{12}$/i.test(
+              text,
+            );
+            if (!command && !pairing) return handler(event);
+            // Control codes must never reach other plugin listeners or bots.
+            if (!weixinApproval || pattern !== inboundEvent) return;
+            if (!command) return handler(event);
+            const channel =
+              typeof p.channelId === "string" && ctx.channels.get(p.channelId);
+            const age = Date.now() - Date.parse(String(p.timestamp));
+            if (
+              event.source !== "channels" ||
+              !channel ||
+              channel.pluginId !== "channels" ||
+              channel.platform !== "weixin" ||
+              channel.receiveEnabled === false ||
+              p.isDefaultConversation !== true ||
+              typeof p.senderId !== "string" ||
+              p.conversationId !== p.senderId ||
+              typeof p.messageId !== "string" ||
+              !p.messageId ||
+              !Number.isFinite(age) ||
+              age < -60000 ||
+              age > 10 * 60_000
+            )
+              return handler(event);
+            const proof = {
+              channelId: channel.id,
+              principal: p.senderId,
+              approve: /^(同意|approve)$/i.test(command[1]!),
+              active: true,
+            };
+            try {
+              return await weixinApproval.run(proof, () => handler(event));
+            } finally {
+              proof.active = false;
+            }
+          };
+          record.cleanup.push(this.events.on(pattern, secured));
         },
         emit: (type, payload) =>
           record.active && !type.startsWith("core.") && type !== inboundEvent

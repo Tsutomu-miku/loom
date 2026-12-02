@@ -139,6 +139,24 @@ export class Hub {
         get: (runId) => this.get(identity, runId),
         reject: (runId) => this.decide(identity, runId, false),
       },
+      ...(id === "notification-center" && {
+        decideWeixin: (
+          runId: string,
+          approve: boolean,
+          channelId: string,
+          principal: string,
+        ) => {
+          const auditId = createHash("sha256")
+            .update(JSON.stringify([channelId, principal]))
+            .digest("hex")
+            .slice(0, 20);
+          return this.decide(
+            { actor: "human:weixin:" + auditId, role: "human_admin" },
+            runId,
+            approve,
+          );
+        },
+      }),
     };
   }
 

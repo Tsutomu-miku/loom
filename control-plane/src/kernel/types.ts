@@ -427,9 +427,18 @@ export interface PluginActions {
 export interface PluginRuns {
   get(id: string): Run;
   reject(id: string): Run;
+  decideWeixin?(id: string, approve: boolean): Run;
 }
 
-export type PluginRunAccess = Pick<PluginContext, "actions" | "runs">;
+export type PluginRunAccess = Pick<PluginContext, "actions"> & {
+  runs: Omit<PluginRuns, "decideWeixin">;
+  decideWeixin?(
+    id: string,
+    approve: boolean,
+    channelId: string,
+    principal: string,
+  ): Run;
+};
 
 export interface PluginContext {
   readonly pluginId: string;
