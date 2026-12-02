@@ -125,6 +125,7 @@ export class Kernel {
     private readonly runAccess?: (
       owner: string,
     ) => import("./types.js").PluginRunAccess,
+    private readonly services?: ReadonlyMap<string, unknown>,
   ) {
     this.installer = new PackInstaller(config.data, config);
   }
@@ -638,6 +639,7 @@ export class Kernel {
       this.createBridge,
       this.remoteBuses,
       this.runAccess,
+      this.services,
     );
     const entries = new Map<string, PluginEntry>();
     const packs = new Map<string, PackEntry>();

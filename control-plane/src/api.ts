@@ -11,6 +11,14 @@ import { registerPluginHttp } from "./kernel/http.js";
 import { Upgrades } from "./kernel/upgrades.js";
 import { registerPluginWebSockets } from "./kernel/websocket.js";
 import { nativePlugins } from "./plugins/native.js";
+import { registerGateway } from "./gateway/http.js";
+import { Gateway } from "./gateway/service.js";
+import {
+  accessScope,
+  loopback,
+  meterHttp,
+  TrafficMeter,
+} from "./gateway/traffic.js";
 import {
   catalogSchema,
   describeSchema,
@@ -35,14 +43,19 @@ export function createServer(config: Config, { edge = false } = {}) {
     bodyLimit: 512 * 1024,
     forceCloseConnections: "idle",
   });
-  const hub = new Hub(config, () => {
-    const address = app.server.address();
-    if (!address || typeof address === "string") return undefined;
-    const ipv6 = address.family === "IPv6";
-    if (!["0.0.0.0", "127.0.0.1", "::", "::1"].includes(address.address))
-      return undefined;
-    return `http://${ipv6 ? "[::1]" : "127.0.0.1"}:${address.port}`;
-  });
+  const gateway = edge ? undefined : new Gateway(new TrafficMeter(config.data));
+  const hub = new Hub(
+    config,
+    () => {
+      const address = app.server.address();
+      if (!address || typeof address === "string") return undefined;
+      const ipv6 = address.family === "IPv6";
+      if (!["0.0.0.0", "127.0.0.1", "::", "::1"].includes(address.address))
+        return undefined;
+      return `http://${ipv6 ? "[::1]" : "127.0.0.1"}:${address.port}`;
+    },
+    gateway && new Map([["gateway", gateway]]),
+  );
   const identity = (request: FastifyRequest, admin = false) => {
     const token = /^Bearer ([!-~]{24,512})$/i.exec(
       request.headers.authorization ?? "",
@@ -50,17 +63,27 @@ export function createServer(config: Config, { edge = false } = {}) {
     const local =
       request.headers["x-forwarded-for"] === undefined &&
       request.headers.forwarded === undefined &&
-      ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
-        request.raw.socket.remoteAddress ?? "",
-      );
+      accessScope(request.raw) === "lan" &&
+      loopback(request.raw.socket.remoteAddress);
     const actor = token ? hub.store.authenticate(token, local) : undefined;
     if (!actor) throw new HubError(401, "A valid bearer token is required");
     if (admin && actor.role !== "human_admin")
       throw new HubError(403, "Human administrator required");
     return actor;
   };
-  if (!edge) {
-    const upgrades = new Upgrades(app.server);
+  if (gateway) {
+    const inbound = meterHttp(app, gateway.meter);
+    const upgrades = new Upgrades(app.server, (request, socket, head) =>
+      gateway.meter.watchSocket(socket, request, head),
+    );
+    registerGateway(
+      app,
+      gateway,
+      upgrades,
+      identity,
+      (token) => Boolean(hub.store.authenticate(token, true)),
+      inbound,
+    );
     hub.nodes.listen(upgrades);
     for (const plugin of nativePlugins)
       plugin.enable({
@@ -71,7 +94,11 @@ export function createServer(config: Config, { edge = false } = {}) {
         authenticate: identity,
       });
     registerPluginWebSockets(app, hub.kernel, upgrades, identity);
-    app.addHook("preClose", async () => upgrades.close());
+    app.addHook("preClose", async () => {
+      gateway.stop();
+      upgrades.close();
+    });
+    app.addHook("onClose", async () => gateway.close());
   }
 
   app.setErrorHandler((error, _, reply) => {
@@ -127,7 +154,7 @@ export function createServer(config: Config, { edge = false } = {}) {
       const path = request.url.split("?", 1)[0] ?? "";
       if (
         (request.method === "GET" || request.method === "HEAD") &&
-        !/^\/(?:api|health|assets)(?:\/|$)/.test(path)
+        !/^\/(?:api|health|assets|proxy)(?:\/|$)/.test(path)
       ) {
         return reply.header("Cache-Control", "no-cache").sendFile("index.html");
       }

@@ -107,6 +107,7 @@ export interface RouteRequest {
   query: unknown;
   body: unknown;
   signal: AbortSignal;
+  accessScope?: "public" | "lan";
   headers: Readonly<Record<string, string | string[] | undefined>>;
 }
 export const defaultPluginBodyBytes = 512 * 1024;

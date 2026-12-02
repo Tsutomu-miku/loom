@@ -45,6 +45,7 @@ import {
 } from "react";
 import type { FormEvent } from "react";
 import { AuthGate, storeToken } from "./auth";
+import { maintainProxySession, revokeProxySession } from "./gateway-session";
 import { LoomBrand } from "./brand";
 import { createApi, errorMessage } from "./api";
 import type {
@@ -178,10 +179,15 @@ export default function App() {
     }
   }, [theme]);
   const login = useCallback((value: Session) => setSession(value), []);
+  useEffect(
+    () => (session ? maintainProxySession(session.token) : undefined),
+    [session],
+  );
   const logout = useCallback(() => {
+    if (session) revokeProxySession(session.token);
     storeToken();
     setSession(undefined);
-  }, []);
+  }, [session]);
   const toggleTheme = useCallback(
     () => setTheme((value) => (value === "light" ? "dark" : "light")),
     [],
