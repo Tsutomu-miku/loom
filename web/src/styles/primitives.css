@@ -187,12 +187,24 @@
   color: var(--text-primary);
   font-size: var(--text-sm);
 }
-:is(.lm-input, .lm-select, .lm-textarea):focus-visible {
+:is(.lm-input, .lm-select, .lm-textarea):not(
+    :where(
+      input[type="checkbox"],
+      input[type="radio"],
+      input[type="range"],
+      input[type="file"]
+    )
+  ):focus-visible {
   border-color: var(--accent-focus);
   box-shadow: 0 0 0 3px var(--brand-soft);
+  outline: none;
   transition:
     border-color var(--control-transition),
     box-shadow var(--control-transition);
+  @media (forced-colors: active) {
+    outline: 2px solid Highlight;
+    box-shadow: none;
+  }
 }
 
 .lm-check,
