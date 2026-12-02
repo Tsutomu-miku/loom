@@ -23,6 +23,10 @@ import type {
   UiSlot,
 } from "./types.js";
 
+const weixinBatchCommand =
+  /^(全部同意|全部拒绝|同意|拒绝|approve(?:[ \t]+all)?|reject(?:[ \t]+all)?)(?:[ \t]+[1-9]\d{3})?(?:[ \t]+[1-9]\d?){0,24}$/i;
+const weixinRunId = /^run_[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+
 export interface PluginEntry {
   id: string;
   directory: string;
@@ -124,6 +128,7 @@ export class ContributionRegistry {
             principal: string;
             approve: boolean;
             active: boolean;
+            batch: boolean;
           }>()
         : undefined;
     const ctx: PluginContext = {
@@ -144,7 +149,11 @@ export class ContributionRegistry {
         ...(weixinApproval && {
           decideWeixin(runId, approve) {
             const evidence = weixinApproval.getStore();
-            if (!evidence?.active || evidence.approve !== approve)
+            if (
+              !evidence?.active ||
+              evidence.batch ||
+              evidence.approve !== approve
+            )
               throw new Error(
                 "A current authenticated Weixin decision is required",
               );
@@ -158,6 +167,53 @@ export class ContributionRegistry {
               evidence.channelId,
               evidence.principal,
             );
+          },
+          decideWeixinBatch(ids, approve) {
+            const evidence = weixinApproval.getStore();
+            if (
+              !evidence?.active ||
+              !evidence.batch ||
+              evidence.approve !== approve
+            )
+              throw new Error(
+                "A current authenticated Weixin decision is required",
+              );
+            if (
+              !Array.isArray(ids) ||
+              !ids.length ||
+              ids.length > 24 ||
+              new Set(ids).size !== ids.length ||
+              !ids.every(
+                (runId) => typeof runId === "string" && weixinRunId.test(runId),
+              )
+            )
+              throw new Error("Invalid Weixin approval batch");
+            evidence.active = false;
+            const decide = getRunAccess().decideWeixin;
+            if (!decide)
+              throw new Error("Weixin approval access is unavailable");
+            return ids.map((id) => {
+              try {
+                return {
+                  id,
+                  status: decide(
+                    id,
+                    approve,
+                    evidence.channelId,
+                    evidence.principal,
+                  ).status,
+                };
+              } catch (error) {
+                return {
+                  id,
+                  error:
+                    error instanceof Error &&
+                    error.message === "Run is not awaiting approval"
+                      ? "not_pending"
+                      : "decision_failed",
+                };
+              }
+            });
           },
         }),
       },
@@ -320,10 +376,14 @@ export class ContributionRegistry {
             const pairing = /^(绑定审批|pair-approval)\s+[A-Z2-7]{12}$/i.test(
               text,
             );
-            if (!command && !pairing) return handler(event);
-            // Control codes must never reach other plugin listeners or bots.
-            if (!weixinApproval || pattern !== inboundEvent) return;
-            if (!command) return handler(event);
+            const batch =
+              !command && text.length <= 100
+                ? weixinBatchCommand.exec(text)
+                : null;
+            if (!command && !pairing && !batch) return handler(event);
+            if (!weixinApproval || pattern !== inboundEvent)
+              return command || pairing ? undefined : handler(event);
+            if (pairing) return handler(event);
             const channel =
               typeof p.channelId === "string" && ctx.channels.get(p.channelId);
             const age = Date.now() - Date.parse(String(p.timestamp));
@@ -343,11 +403,21 @@ export class ContributionRegistry {
               age > 10 * 60_000
             )
               return handler(event);
+            if (batch) {
+              const service = this.services.get("weixin-approvals");
+              const value = service?.value as
+                { willHandle?: (payload: JsonObject) => boolean } | undefined;
+              if (service?.owner !== id || value?.willHandle?.(p) !== true)
+                return handler(event);
+            }
             const proof = {
               channelId: channel.id,
               principal: p.senderId,
-              approve: /^(同意|approve)$/i.test(command[1]!),
+              approve: /^(同意|全部同意|approve)/i.test(
+                (command ?? batch)![1]!,
+              ),
               active: true,
+              batch: Boolean(batch),
             };
             try {
               return await weixinApproval.run(proof, () => handler(event));

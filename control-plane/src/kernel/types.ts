@@ -431,10 +431,18 @@ export interface PluginRuns {
   get(id: string): Run;
   reject(id: string): Run;
   decideWeixin?(id: string, approve: boolean): Run;
+  decideWeixinBatch?(
+    ids: string[],
+    approve: boolean,
+  ): {
+    id: string;
+    status?: Run["status"];
+    error?: "not_pending" | "decision_failed";
+  }[];
 }
 
 export type PluginRunAccess = Pick<PluginContext, "actions"> & {
-  runs: Omit<PluginRuns, "decideWeixin">;
+  runs: Omit<PluginRuns, "decideWeixin" | "decideWeixinBatch">;
   decideWeixin?(
     id: string,
     approve: boolean,
