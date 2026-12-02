@@ -1318,7 +1318,7 @@ dialog::backdrop {
   place-items: center;
   padding: 14px;
   background:
-    radial-gradient(ellipse at 50% 30%, var(--brand-soft), transparent 63%),
+    radial-gradient(ellipse at 50% 30%, var(--bg-elevated), transparent 63%),
     var(--bg-canvas);
 }
 .auth-card {

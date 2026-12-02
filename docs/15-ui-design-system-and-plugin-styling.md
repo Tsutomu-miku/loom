@@ -24,43 +24,46 @@
 
 > **铁律**：插件 **禁止** 写死十六进制纯黑白/深灰颜色（如 `#000`、`#fff`、`#111`），**禁止** 猜测未列在下表中的变量名！
 
-### 2.1 Warm Loom 色彩与阴影
+### 2.1 中性色、品牌色与阴影
 
-暗色 Warm Charcoal 与浅色 Warm Linen 沿用 Loom 标志的琥珀橙和赤陶红。用暖中性表面划分层级，用品牌色突出主要操作、选中状态与主图表序列。
+暗色 Crisp Obsidian 与浅色 Crisp Porcelain 用中性色区分侧栏、画布和卡片。暖橙用于主要操作、焦点、激活状态和主图表序列。
 
-| 变量 | Warm Charcoal | Warm Linen | 用途 |
+| 变量 | Crisp Obsidian | Crisp Porcelain | 用途 |
 | --- | --- | --- | --- |
-| `--bg-canvas` | `#0f0e0d` | `#f3efe9` | 侧栏与外壳 |
-| `--bg-surface` | `#141311` | `#faf8f5` | 工作区 |
-| `--bg-elevated` | `#1c1a17` | `#ffffff` | 卡片、面板与弹窗 |
-| `--bg-input` | `#100f0d` | `#ffffff` | 输入控件 |
-| `--bg-terminal` | `#0c0b0a` | `#191614` | 固定深色的日志与代码区。交互终端跟随工作台主题 |
-| `--bg-hover` | `rgba(255, 244, 232, 0.045)` | `rgba(40, 30, 20, 0.045)` | 悬停背景 |
-| `--bg-selected` | `rgba(255, 244, 232, 0.08)` | `rgba(40, 30, 20, 0.075)` | 选中背景 |
-| `--bg-scrim` | `rgba(12, 11, 10, 0.66)` | `rgba(28, 22, 16, 0.38)` | 弹窗遮罩 |
-| `--border-subtle` | `rgba(255, 244, 232, 0.08)` | `rgba(40, 30, 20, 0.09)` | 卡片边框与分割线 |
-| `--border-strong` | `rgba(255, 244, 232, 0.15)` | `rgba(40, 30, 20, 0.17)` | 控件边框 |
-| `--accent-focus` | `#f08a38` | `#d95826` | 键盘聚焦环 |
-| `--text-primary` | `#f6f2ec` | `#1c1917` | 正文与标题 |
-| `--text-secondary` | `#b5ada3` | `#57534e` | 标签与次要描述 |
-| `--text-muted` | `#90877c` | `#746a60` | 占位符与时间戳 |
-| `--brand-primary` | `#ea7a26` | `#d95826` | 激活指示与主图表序列 |
-| `--brand-primary-hover` | `#f38b3b` | `#c2491b` | 品牌悬停色 |
-| `--brand-fg` | `#ffaa66` | `#b84418` | 品牌图标与文字 |
-| `--brand-soft` | `rgba(234, 122, 38, 0.14)` | `rgba(217, 88, 38, 0.1)` | 导航激活背景、气泡与聚焦底色 |
-| `--brand-border` | `rgba(234, 122, 38, 0.3)` | `rgba(217, 88, 38, 0.26)` | 品牌描边 |
-| `--btn-primary-bg` | `var(--brand-primary)` | `var(--brand-primary-hover)` | 主按钮背景 |
-| `--btn-primary-fg` | `#16110d` | `#fffcf9` | 主按钮文字 |
+| `--bg-canvas` | `#09090b` | `#f5f5f4` | 侧栏与外壳 |
+| `--bg-surface` | `#0e0e11` | `#fbfbfa` | 工作区 |
+| `--bg-elevated` | `#17171b` | `#ffffff` | 卡片、面板与弹窗 |
+| `--bg-input` | `#0b0b0e` | `#ffffff` | 输入控件 |
+| `--bg-terminal` | `#08080a` | `#111114` | 固定深色的日志与代码区。交互终端跟随工作台主题 |
+| `--bg-hover` | `rgba(255, 255, 255, 0.05)` | `rgba(15, 15, 18, 0.045)` | 悬停背景 |
+| `--bg-selected` | `rgba(255, 255, 255, 0.085)` | `rgba(15, 15, 18, 0.075)` | 选中背景 |
+| `--bg-scrim` | `rgba(8, 8, 10, 0.66)` | `rgba(15, 15, 18, 0.38)` | 弹窗遮罩 |
+| `--border-subtle` | `rgba(255, 255, 255, 0.085)` | `rgba(15, 15, 18, 0.09)` | 卡片边框与分割线 |
+| `--border-strong` | `rgba(255, 255, 255, 0.16)` | `rgba(15, 15, 18, 0.17)` | 控件边框 |
+| `--accent-focus` | `var(--brand-primary)` | `#d95826` | 键盘聚焦环 |
+| `--text-primary` | `#fafafa` | `#0c0c0e` | 正文与标题 |
+| `--text-secondary` | `#b0b0ba` | `#4c4c54` | 标签与次要描述 |
+| `--text-muted` | `#848490` | `#6b6b75` | 占位符与时间戳 |
+| `--brand-primary` | `#f07b28` | `#d95826` | 激活指示与主图表序列 |
+| `--brand-primary-hover` | `#fa8c3c` | `#bf4819` | 品牌悬停色 |
+| `--brand-fg` | `#ff9f52` | `#b84418` | 品牌图标与文字 |
+| `--brand-soft` | `rgba(240, 123, 40, 0.12)` | `rgba(217, 88, 38, 0.08)` | 导航激活背景、气泡与聚焦底色 |
+| `--brand-border` | `rgba(240, 123, 40, 0.3)` | `rgba(217, 88, 38, 0.24)` | 品牌描边 |
+| `--btn-primary-bg` | `var(--brand-primary)` | `#c2481c` | 主按钮背景 |
+| `--btn-primary-fg` | `#120c07` | `#ffffff` | 主按钮文字 |
 | `--btn-primary-hover` | `var(--brand-primary-hover)` | `var(--brand-fg)` | 主按钮悬停背景 |
-| `--shadow-card` | `inset 0 1px rgba(255, 244, 232, 0.025), 0 1px 3px rgba(12, 11, 10, 0.26)` | `0 1px 2px rgba(28, 22, 16, 0.05), 0 1px 1px rgba(28, 22, 16, 0.03)` | 卡片微阴影 |
-| `--shadow-elevated` | `0 8px 22px rgba(9, 7, 5, 0.3)` | `0 6px 22px rgba(60, 40, 23, 0.11)` | 浮层与 Toast 阴影 |
-| `--shadow-dialog` | `0 20px 70px rgba(9, 7, 5, 0.56)` | `0 20px 70px rgba(60, 40, 23, 0.2)` | 模态弹窗阴影 |
+| `--chart-primary` | `var(--brand-primary)` | `var(--brand-fg)` | 主图表序列（暖橙） |
+| `--chart-secondary` | `#5ba4e6` | `#2563eb` | 次要图表序列（青蓝） |
+| `--chart-tertiary` | `#34d399` | `#047857` | 补充图表序列（青绿） |
+| `--shadow-card` | `inset 0 1px rgba(255, 255, 255, 0.026), 0 1px 3px rgba(0, 0, 0, 0.3)` | `0 1px 2px rgba(15, 15, 18, 0.05), 0 1px 1px rgba(15, 15, 18, 0.03)` | 卡片微阴影 |
+| `--shadow-elevated` | `0 8px 22px rgba(0, 0, 0, 0.34)` | `0 6px 22px rgba(15, 15, 18, 0.11)` | 浮层与 Toast 阴影 |
+| `--shadow-dialog` | `0 20px 70px rgba(0, 0, 0, 0.56)` | `0 20px 70px rgba(15, 15, 18, 0.2)` | 模态弹窗阴影 |
 | `--status-ok` / `-bg` / `-fg` | `#22c55e` / `rgba(34, 197, 94, 0.1)` / `#4ade80` | `#16a34a` / `rgba(22, 163, 74, 0.1)` / `#15803d` | 成功 |
 | `--status-warn` / `-bg` / `-fg` | `#eab308` / `rgba(234, 179, 8, 0.11)` / `#facc15` | `#d97706` / `rgba(217, 119, 6, 0.1)` / `#b45309` | 警告 |
 | `--status-danger` / `-bg` / `-fg` | `#ef4444` / `rgba(239, 68, 68, 0.11)` / `#f87171` | `#dc2626` / `rgba(220, 38, 38, 0.1)` / `#b91c1c` | 错误 |
 | `--status-info` / `-bg` / `-fg` | `#38bdf8` / `rgba(56, 189, 248, 0.12)` / `#7dd3fc` | `#0284c7` / `rgba(2, 132, 199, 0.1)` / `#036085` | 信息 |
 
-主按钮使用配套的三个 `--btn-primary-*` 变量。浅色使用较深的赤陶底，以使浅色按钮文字达到 WCAG AA 的 4.5:1。控件可用 `--control-transition`（140ms）统一动效，在 `prefers-reduced-motion: reduce` 时关闭过渡。
+主按钮使用配套的三个 `--btn-primary-*` 变量。浅色主按钮使用较深的赤陶底与白字，暗色使用暖橙底与深色文字。两组文字都达到 4.5:1 的最低对比度。图表可用颜色区分序列，同时保留文本标签或线型。控件可用 `--control-transition`（140ms）统一动效，在 `prefers-reduced-motion: reduce` 时关闭过渡。
 
 ### 2.2 排版、间距与圆角 Token（像素级统一）
 
