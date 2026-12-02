@@ -68,6 +68,28 @@ export class ChannelRegistry {
         const entry = owner.active ? this.registered.get(id) : undefined;
         return entry ? this.describe(entry) : undefined;
       },
+      ...(owner.id === "notification-center" && {
+        defaultWeixinRecipient: (id: string) => {
+          const entry = owner.active && this.registered.get(id);
+          if (
+            !entry ||
+            entry.owner.id !== "channels" ||
+            entry.registration.platform !== "weixin"
+          )
+            return;
+          try {
+            const recipient = entry.registration.getDefaultPrivateRecipient?.();
+            if (
+              typeof recipient === "string" &&
+              recipient.length > 0 &&
+              recipient.length <= 512
+            )
+              return recipient;
+          } catch {
+            // An unavailable recipient cannot authorize an approval.
+          }
+        },
+      }),
       send: async (id, message) => {
         const entry = owner.active ? this.registered.get(id) : undefined;
         if (!entry)

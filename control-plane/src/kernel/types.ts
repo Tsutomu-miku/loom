@@ -201,6 +201,7 @@ export interface ChannelRegistration {
     "status" | "statusDetail" | "receiveEnabled"
   >;
   send(message: ChannelOutboundMessage): Promise<ChannelSendResult>;
+  getDefaultPrivateRecipient?(): string | undefined;
   setTyping?(update: ChannelTyping): Promise<void>;
   /** Extra values to redact, scoped to this registration and its lifetime. */
   secrets?: readonly string[];
@@ -211,6 +212,7 @@ export interface Channels {
   send(id: string, message: ChannelOutboundMessage): Promise<ChannelSendResult>;
   setTyping(id: string, update: ChannelTyping): Promise<boolean>;
   emitInbound(message: ChannelInboundMessage): Promise<void>;
+  defaultWeixinRecipient?(id: string): string | undefined;
 }
 export interface NotifyMessage {
   title: string;
@@ -427,10 +429,15 @@ export interface PluginActions {
   invoke(request: PluginActionRequest): Run;
 }
 
+export type PendingApprovalSummary = Pick<
+  Run,
+  "run_id" | "action" | "created_at"
+>;
+
 export interface PluginRuns {
   get(id: string): Run;
   reject(id: string): Run;
-  decideWeixin?(id: string, approve: boolean): Run;
+  listPending?(): PendingApprovalSummary[];
   decideWeixinBatch?(
     ids: string[],
     approve: boolean,
@@ -442,7 +449,8 @@ export interface PluginRuns {
 }
 
 export type PluginRunAccess = Pick<PluginContext, "actions"> & {
-  runs: Omit<PluginRuns, "decideWeixin" | "decideWeixinBatch">;
+  runs: Omit<PluginRuns, "listPending" | "decideWeixinBatch">;
+  listPendingWeixin?(): PendingApprovalSummary[];
   decideWeixin?(
     id: string,
     approve: boolean,
