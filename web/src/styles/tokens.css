@@ -19,55 +19,58 @@
   --control-transition: 140ms ease;
   --qr-paper: white;
   --qr-ink: black;
-  --log-fg: #f6f2ec;
-  --log-muted: #b5ada3;
-  --log-edge: rgba(255, 244, 232, 0.16);
-  --log-selected: rgba(255, 244, 232, 0.1);
-  --log-key: #ffaa66;
+  --log-fg: #fafafa;
+  --log-muted: #b0b0ba;
+  --log-edge: rgba(255, 255, 255, 0.16);
+  --log-selected: rgba(255, 255, 255, 0.1);
+  --log-key: #ff9f52;
   --log-info: #7dd3fc;
   --log-ok: #4ade80;
   --log-warn: #facc15;
   --log-danger: #f87171;
 }
 
-/* Warm Charcoal */
+/* Crisp Obsidian */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
   /* Surfaces */
-  --bg-input: #100f0d;
-  --bg-scrim: rgba(12, 11, 10, 0.66);
-  --bg-canvas: #0f0e0d;
-  --bg-surface: #141311;
-  --bg-elevated: #1c1a17;
-  --bg-terminal: #0c0b0a;
-  --bg-hover: rgba(255, 244, 232, 0.045);
-  --bg-selected: rgba(255, 244, 232, 0.08);
+  --bg-input: #0b0b0e;
+  --bg-scrim: rgba(8, 8, 10, 0.66);
+  --bg-canvas: #09090b;
+  --bg-surface: #0e0e11;
+  --bg-elevated: #17171b;
+  --bg-terminal: #08080a;
+  --bg-hover: rgba(255, 255, 255, 0.05);
+  --bg-selected: rgba(255, 255, 255, 0.085);
 
   /* Hairline Borders */
-  --border-subtle: rgba(255, 244, 232, 0.08);
-  --border-strong: rgba(255, 244, 232, 0.15);
+  --border-subtle: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
 
   /* Typography */
-  --text-primary: #f6f2ec;
-  --text-secondary: #b5ada3;
-  --text-muted: #90877c;
+  --text-primary: #fafafa;
+  --text-secondary: #b0b0ba;
+  --text-muted: #848490;
 
-  --brand-primary: #ea7a26;
-  --brand-primary-hover: #f38b3b;
-  --brand-fg: #ffaa66;
-  --brand-soft: rgba(234, 122, 38, 0.14);
-  --brand-border: rgba(234, 122, 38, 0.3);
+  --brand-primary: #f07b28;
+  --brand-primary-hover: #fa8c3c;
+  --brand-fg: #ff9f52;
+  --brand-soft: rgba(240, 123, 40, 0.12);
+  --brand-border: rgba(240, 123, 40, 0.3);
   --btn-primary-bg: var(--brand-primary);
-  --btn-primary-fg: #16110d;
+  --btn-primary-fg: #120c07;
   --btn-primary-hover: var(--brand-primary-hover);
+  --chart-primary: var(--brand-primary);
+  --chart-secondary: #5ba4e6;
+  --chart-tertiary: #34d399;
   --shadow-card:
-    inset 0 1px rgba(255, 244, 232, 0.025), 0 1px 3px rgba(12, 11, 10, 0.26);
-  --shadow-elevated: 0 8px 22px rgba(9, 7, 5, 0.3);
-  --shadow-dialog: 0 20px 70px rgba(9, 7, 5, 0.56);
+    inset 0 1px rgba(255, 255, 255, 0.026), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-elevated: 0 8px 22px rgba(0, 0, 0, 0.34);
+  --shadow-dialog: 0 20px 70px rgba(0, 0, 0, 0.56);
 
   /* Focus Ring */
-  --accent-focus: #f08a38;
+  --accent-focus: var(--brand-primary);
 
   /* Semantic Status (Low-saturation dots & pills ONLY) */
   --status-ok: #22c55e;
@@ -87,37 +90,40 @@
   --status-info-fg: #7dd3fc;
 }
 
-/* Warm Linen */
+/* Crisp Porcelain */
 [data-theme="light"] {
   color-scheme: light;
   --bg-input: #ffffff;
-  --bg-scrim: rgba(28, 22, 16, 0.38);
-  --bg-canvas: #f3efe9;
-  --bg-surface: #faf8f5;
+  --bg-scrim: rgba(15, 15, 18, 0.38);
+  --bg-canvas: #f5f5f4;
+  --bg-surface: #fbfbfa;
   --bg-elevated: #ffffff;
-  --bg-terminal: #191614;
-  --bg-hover: rgba(40, 30, 20, 0.045);
-  --bg-selected: rgba(40, 30, 20, 0.075);
+  --bg-terminal: #111114;
+  --bg-hover: rgba(15, 15, 18, 0.045);
+  --bg-selected: rgba(15, 15, 18, 0.075);
 
-  --border-subtle: rgba(40, 30, 20, 0.09);
-  --border-strong: rgba(40, 30, 20, 0.17);
+  --border-subtle: rgba(15, 15, 18, 0.09);
+  --border-strong: rgba(15, 15, 18, 0.17);
 
-  --text-primary: #1c1917;
-  --text-secondary: #57534e;
-  --text-muted: #746a60;
+  --text-primary: #0c0c0e;
+  --text-secondary: #4c4c54;
+  --text-muted: #6b6b75;
 
   --brand-primary: #d95826;
-  --brand-primary-hover: #c2491b;
+  --brand-primary-hover: #bf4819;
   --brand-fg: #b84418;
-  --brand-soft: rgba(217, 88, 38, 0.1);
-  --brand-border: rgba(217, 88, 38, 0.26);
-  --btn-primary-bg: var(--brand-primary-hover);
-  --btn-primary-fg: #fffcf9;
+  --brand-soft: rgba(217, 88, 38, 0.08);
+  --brand-border: rgba(217, 88, 38, 0.24);
+  --btn-primary-bg: #c2481c;
+  --btn-primary-fg: #ffffff;
   --btn-primary-hover: var(--brand-fg);
+  --chart-primary: var(--brand-fg);
+  --chart-secondary: #2563eb;
+  --chart-tertiary: #047857;
   --shadow-card:
-    0 1px 2px rgba(28, 22, 16, 0.05), 0 1px 1px rgba(28, 22, 16, 0.03);
-  --shadow-elevated: 0 6px 22px rgba(60, 40, 23, 0.11);
-  --shadow-dialog: 0 20px 70px rgba(60, 40, 23, 0.2);
+    0 1px 2px rgba(15, 15, 18, 0.05), 0 1px 1px rgba(15, 15, 18, 0.03);
+  --shadow-elevated: 0 6px 22px rgba(15, 15, 18, 0.11);
+  --shadow-dialog: 0 20px 70px rgba(15, 15, 18, 0.2);
 
   --accent-focus: #d95826;
 
