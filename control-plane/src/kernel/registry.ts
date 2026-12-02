@@ -72,7 +72,10 @@ export class ContributionRegistry {
         }
       | undefined,
     private readonly runAccess?: (owner: string) => PluginRunAccess,
+    builtins?: ReadonlyMap<string, unknown>,
   ) {
+    for (const [name, value] of builtins ?? [])
+      this.services.set(name, { owner: "core", value });
     this.engines = new EngineRegistry(() => remote?.()?.engines);
     this.summaries = new SummaryRegistry(() => remote?.()?.summaries);
   }

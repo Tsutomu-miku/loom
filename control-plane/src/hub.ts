@@ -68,6 +68,7 @@ export class Hub {
   constructor(
     private readonly config: Config,
     private readonly loopbackUrl: () => string | undefined,
+    services?: ReadonlyMap<string, unknown>,
   ) {
     this.secrets = [
       ...config.identities.map((entry) => entry.token),
@@ -85,6 +86,7 @@ export class Hub {
       (id, options) => this.createMcpBridge(id, options),
       () => this.buses,
       (id) => this.pluginRunAccess(id),
+      services,
     );
     this.nodes = new NodeRegistry(
       this.store.nodes,

@@ -3,6 +3,7 @@ import { createReadStream } from "node:fs";
 import { Readable, Transform } from "node:stream";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { accessScope } from "../gateway/traffic.js";
 import { PackInstallError } from "./pack-installer.js";
 import { HubError } from "../hub.js";
 import type { Hub } from "../hub.js";
@@ -257,6 +258,7 @@ export function registerPluginHttp(
             query: request.query,
             body: request.body,
             signal: controller.signal,
+            accessScope: accessScope(request.raw),
             headers: edge
               ? headersFor(request.headers, requestHeaders)
               : request.headers,
