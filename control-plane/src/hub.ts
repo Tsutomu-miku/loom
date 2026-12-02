@@ -140,6 +140,14 @@ export class Hub {
         reject: (runId) => this.decide(identity, runId, false),
       },
       ...(id === "notification-center" && {
+        listPendingWeixin: () =>
+          this.store
+            .list({ status: "pending_approval", limit: 50, offset: 0 })
+            .map(({ run_id, action, created_at }) => ({
+              run_id,
+              action,
+              created_at,
+            })),
         decideWeixin: (
           runId: string,
           approve: boolean,
