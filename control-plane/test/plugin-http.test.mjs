@@ -50,6 +50,12 @@ test("plugin responses preserve bytes and SSE, enforce route-specific limits, an
         signedWebhook: ({id}) => id === "one" ? "signed_fixture_key" : undefined,
         handler: ({actor,body}) => ({body:{hook:!actor,text:body.text}}),
       });
+      for (const path of ["/hook/:id", "/hook/:id/:secret"]) {
+        ctx.registerRoute({ method: "POST", path,
+          webhookToken: ({id}) => id === "one" ? "a".repeat(64) : undefined,
+          handler: ({actor,body,params,accessScope}) => ({body:{hook:!actor, text:body.text, params, accessScope}}),
+        });
+      }
       ctx.registerRoute({ method: "GET", path: "/received", handler: () => ({ body: ctx.kv.get("events") ?? [] }) });
       for (const type of ["core.run.failed", "core.approval.requested"]) {
         ctx.events.on(type, event => ctx.kv.set("events", [...(ctx.kv.get("events") ?? []), event]));
@@ -130,6 +136,80 @@ test("plugin responses preserve bytes and SSE, enforce route-specific limits, an
   const stream = await send("/p/sample/events");
   assert.match(stream.headers["content-type"], /^text\/event-stream/);
   assert.equal(stream.body, "data: ready\n\n");
+
+  const secret = "a".repeat(64);
+  const endpoint = "/p/sample/hook/one";
+  const post = (path, headers, payload = { text: "hello" }) =>
+    send(path, {
+      method: "POST",
+      payload,
+      headers: { authorization: "", ...headers },
+    });
+  const byHeader = await post(endpoint, { "x-webhook-token": secret });
+  assert.equal(byHeader.statusCode, 200, byHeader.body);
+  assert.deepEqual(byHeader.json(), {
+    hook: true,
+    text: "hello",
+    params: { id: "one" },
+    accessScope: "lan",
+  });
+  const byPath = await app.inject({
+    method: "POST",
+    url: "/api/v1" + endpoint + "/" + secret,
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      "x-forwarded-proto": "https",
+    },
+    payload: "text=Hello+World",
+  });
+  assert.deepEqual(byPath.json(), {
+    hook: true,
+    text: "Hello World",
+    params: { id: "one" },
+    accessScope: "public",
+  });
+  assert.equal(byPath.headers["cache-control"], "no-store");
+  assert.equal(
+    (await post(endpoint, { authorization: "Bearer " + secret })).statusCode,
+    200,
+  );
+  assert.equal((await post(endpoint + "?secret=" + secret)).statusCode, 401);
+  assert.equal(
+    (await post(endpoint, { authorization: "Bearer " + token })).statusCode,
+    401,
+  );
+  assert.equal(
+    (await post(endpoint, { "x-webhook-token": "b".repeat(64) })).statusCode,
+    401,
+  );
+  assert.equal(
+    (await post("/p/sample/hook/other", { "x-webhook-token": secret }))
+      .statusCode,
+    401,
+  );
+  assert.equal(
+    (
+      await post(
+        endpoint,
+        { "x-webhook-token": secret },
+        { text: "x".repeat(128 * 1024) },
+      )
+    ).statusCode,
+    413,
+  );
+  assert.equal(
+    (await send("/plugins", { headers: { authorization: "Bearer " + secret } }))
+      .statusCode,
+    401,
+  );
+  assert.equal(
+    (
+      await send("/p/sample/received", {
+        headers: { authorization: "Bearer " + secret },
+      })
+    ).statusCode,
+    401,
+  );
 
   const payload = { blob: "a".repeat(550000) };
   assert.equal(

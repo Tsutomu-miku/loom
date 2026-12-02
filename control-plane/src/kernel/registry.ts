@@ -7,6 +7,7 @@ import { checkAction } from "../contracts.js";
 import type { JsonObject } from "../contracts.js";
 import {
   defaultPluginBodyBytes,
+  maxTokenWebhookBodyBytes,
   maxPluginBodyBytes,
   pluginPathSegment,
   slotNames,
@@ -222,14 +223,22 @@ export class ContributionRegistry {
           !methods.includes(route.method) ||
           (route.maxBodyBytes !== undefined &&
             (!Number.isSafeInteger(route.maxBodyBytes) ||
-              route.maxBodyBytes < defaultPluginBodyBytes ||
-              route.maxBodyBytes > maxPluginBodyBytes)) ||
+              route.maxBodyBytes < 1 ||
+              route.maxBodyBytes >
+                (route.webhookToken
+                  ? maxTokenWebhookBodyBytes
+                  : maxPluginBodyBytes))) ||
           (route.signedWebhook !== undefined &&
             (typeof route.signedWebhook !== "function" ||
               route.auth !== undefined ||
               route.method !== "POST" ||
               (route.maxBodyBytes ?? defaultPluginBodyBytes) !==
                 defaultPluginBodyBytes)) ||
+          (route.webhookToken !== undefined &&
+            (typeof route.webhookToken !== "function" ||
+              route.auth !== undefined ||
+              route.signedWebhook !== undefined ||
+              route.method !== "POST")) ||
           typeof route.handler !== "function" ||
           (route.auth !== undefined &&
             route.auth !== "admin" &&
@@ -283,8 +292,15 @@ export class ContributionRegistry {
         this.slots.set(key, id);
       },
       registerSecret: (value) => {
-        register();
-        if (typeof value === "string" && value) record.secrets.push(value);
+        if (!record.active) throw new Error("Plugin is inactive");
+        let registered = typeof value === "string" && Boolean(value);
+        if (registered) record.secrets.push(value);
+        return () => {
+          if (!registered) return;
+          registered = false;
+          const index = record.secrets.indexOf(value);
+          if (index >= 0) record.secrets.splice(index, 1);
+        };
       },
       events: {
         on: (pattern, handler) => {

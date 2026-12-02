@@ -8,13 +8,48 @@ import { PackInstallError } from "./pack-installer.js";
 import { HubError } from "../hub.js";
 import type { Hub } from "../hub.js";
 import type { Identity } from "../store.js";
-import { defaultPluginBodyBytes, maxPluginBodyBytes } from "./types.js";
-import type { RouteResult } from "./types.js";
+import {
+  defaultPluginBodyBytes,
+  maxPluginBodyBytes,
+  maxTokenWebhookBodyBytes,
+} from "./types.js";
+import type { PluginRouteDefinition, RouteResult } from "./types.js";
 import { registerNodeHttp } from "../nodes/http.js";
 import { headersFor, requestHeaders } from "../nodes/protocol.js";
 
 const idPattern = z.string().regex(/^[a-z][a-z0-9-]{1,48}$/);
 const enabled = z.object({ enabled: z.boolean() }).strict();
+const tokenPattern = /^[a-f0-9]{64}$/;
+
+function verifyWebhookToken(
+  request: FastifyRequest,
+  route: PluginRouteDefinition,
+  params: Record<string, string>,
+) {
+  const header = request.headers["x-webhook-token"];
+  const authorization = request.headers.authorization;
+  const presented =
+    header ??
+    (authorization === undefined
+      ? params.secret
+      : /^Bearer ([a-f0-9]{64})$/i.exec(authorization)?.[1]);
+  const expected = route.webhookToken?.(params);
+  if (
+    typeof presented !== "string" ||
+    !tokenPattern.test(presented) ||
+    typeof expected !== "string" ||
+    !tokenPattern.test(expected) ||
+    !timingSafeEqual(
+      Buffer.from(presented, "hex"),
+      Buffer.from(expected, "hex"),
+    )
+  )
+    throw new HubError(401, "Valid webhook token required");
+}
+
+const bodyLimit = (route?: PluginRouteDefinition) =>
+  route?.maxBodyBytes ??
+  (route?.webhookToken ? maxTokenWebhookBodyBytes : defaultPluginBodyBytes);
 
 export function registerPluginHttp(
   app: FastifyInstance,
@@ -157,12 +192,26 @@ export function registerPluginHttp(
     FastifyRequest,
     { chunks: Buffer[]; digest: Buffer }
   >();
+  app.addContentTypeParser(
+    "application/x-www-form-urlencoded",
+    { parseAs: "string" },
+    (request, body, done) => {
+      if (
+        !routes.get(request)?.route.webhookToken ||
+        typeof body !== "string"
+      ) {
+        done(new HubError(415, "Unsupported media type"));
+        return;
+      }
+      done(null, Object.fromEntries(new URLSearchParams(body)));
+    },
+  );
   const registerPluginPath = (prefix: string) =>
     app.all(
       prefix + "/:pluginId/*",
       {
         bodyLimit: maxPluginBodyBytes,
-        onRequest: async (request) => {
+        onRequest: async (request, reply) => {
           const { pluginId, "*": path } = paramsSchema.parse(request.params);
           if (/%(?:2e|2f|5c|25)|\\/i.test(request.url.split("?")[0] ?? ""))
             throw new HubError(404, "Plugin route not found");
@@ -173,7 +222,10 @@ export function registerPluginHttp(
             return;
           }
           const resolved = hub.kernel.route(pluginId, request.method, path);
-          if (resolved?.route.signedWebhook) {
+          if (resolved?.route.webhookToken) {
+            reply.header("Cache-Control", "no-store");
+            verifyWebhookToken(request, resolved.route, resolved.params);
+          } else if (resolved?.route.signedWebhook) {
             const signature = request.headers["x-signature"];
             const hex =
               typeof signature === "string" &&
@@ -186,14 +238,13 @@ export function registerPluginHttp(
             });
           } else authenticate(request, resolved?.route.auth !== "any");
           if (!resolved) throw new HubError(404, "Plugin route not found");
-          const limit = resolved.route.maxBodyBytes ?? defaultPluginBodyBytes;
+          const limit = bodyLimit(resolved.route);
           if (Number(request.headers["content-length"]) > limit)
             throw new HubError(413, "Plugin request body is too large");
           routes.set(request, resolved);
         },
         preParsing: async (request, _reply, payload) => {
-          const max =
-            routes.get(request)?.route.maxBodyBytes ?? defaultPluginBodyBytes;
+          const max = bodyLimit(routes.get(request)?.route);
           const signed = signatures.get(request);
           const limited = Object.assign(
             new Transform({
@@ -235,7 +286,12 @@ export function registerPluginHttp(
           if (!resolved || resolved.route !== routes.get(request)?.route)
             throw new HubError(409, "Plugin route changed. Retry the request.");
           let actor: Identity | undefined;
-          if (resolved.route.signedWebhook) {
+          const paramsForHandler = { ...resolved.params };
+          if (resolved.route.webhookToken) {
+            // A hook can be rotated while its request body is streaming.
+            verifyWebhookToken(request, resolved.route, resolved.params);
+            delete paramsForHandler.secret;
+          } else if (resolved.route.signedWebhook) {
             const signed = signatures.get(request);
             const secret = resolved.route.signedWebhook(resolved.params);
             if (
@@ -254,7 +310,7 @@ export function registerPluginHttp(
           reply.raw.once("close", () => controller.abort());
           const result = await resolved.route.handler({
             actor,
-            params: resolved.params,
+            params: paramsForHandler,
             query: request.query,
             body: request.body,
             signal: controller.signal,

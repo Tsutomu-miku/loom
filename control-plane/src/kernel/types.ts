@@ -112,6 +112,7 @@ export interface RouteRequest {
 }
 export const defaultPluginBodyBytes = 512 * 1024;
 export const maxPluginBodyBytes = 12 * 1024 * 1024;
+export const maxTokenWebhookBodyBytes = 128 * 1024;
 export const pluginPathSegment = /^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)?$/;
 export type RouteResult =
   | { body: unknown; status?: number }
@@ -127,6 +128,8 @@ export interface PluginRouteDefinition {
   auth?: "admin" | "any";
   maxBodyBytes?: number;
   signedWebhook?: (params: Record<string, string>) => string | undefined;
+  /** A route-local token encoded as 64 lowercase hexadecimal characters. */
+  webhookToken?: (params: Record<string, string>) => string | undefined;
   handler: (request: RouteRequest) => RouteResult | Promise<RouteResult>;
 }
 export interface PluginWebSocket {
@@ -467,7 +470,7 @@ export interface PluginContext {
   registerRoute(route: PluginRouteDefinition): void;
   registerWebSocket(route: PluginWebSocket): void;
   registerUiSlot(slot: UiSlot): void;
-  registerSecret(value: string): void;
+  registerSecret(value: string): () => void;
   /** Start background work only once this contribution graph is live. */
   onActivate(fn: () => void): void;
   onDispose(fn: () => void | Promise<void>): void;

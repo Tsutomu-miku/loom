@@ -62,7 +62,7 @@ export interface PluginContext {
 
   /** 5. 隔离持久化存储与密钥脱敏注册 */
   readonly kv: ScopedKvStore;                // get / set / delete / list(prefix?)
-  registerSecret(value: string): void;
+  registerSecret(value: string): () => void; // returned callback removes the value from redaction
 
   /** 6. 轻量事件总线 */
   readonly events: ScopedEventBus;           // emit(type, payload) / on(pattern, handler)
@@ -81,6 +81,8 @@ export interface PluginContext {
 引擎通过 `capabilities` 声明工作区写入、完整权限、流式回调、图片和自定义 MCP 能力。宿主插件可在 `ctx.engines.run` 指定 `sandbox`、附件、额外 MCP 服务和各类回调。传给流式订阅者和最终返回值的内容使用相同的凭据脱敏规则。现有远端引擎仍可接受隔离工作目录内的对话调用，宿主文件和自定义 MCP 只供本机注册引擎使用。
 
 宿主插件可以在 `apply(ctx)` 调用 `ctx.registerWebSocket({ path, connect })`。浏览器管理员先向插件的 `_socket-ticket` 路由提交路径和初始载荷，随后用返回的路径及子协议打开 WebSocket。一次性票据绑定请求来源和插件当前加载版本，插件重载或卸载会关闭该版本的连接。
+
+宿主插件可以为 `POST` 路由声明 `webhookToken(params)`，返回该 Hook 的 64 位小写十六进制令牌。客户端可使用 `X-Webhook-Token`、Bearer 或声明为 `:secret` 的路径段。令牌只授权这条路由。请求体支持 JSON 和 URL 编码表单，上限为 128 KiB。处理器可用 `accessScope` 限制来源。插件可以在运行期间用 `registerSecret` 注册新密钥，轮换或撤销密钥时调用返回的回调。
 
 目标节点可声明提供的双向流，控制面使用 `stream.open`、`stream.input`、`stream.output` 和 `stream.close` 交换有大小限制的 JSON 帧。终端在支持通用流的节点上使用该协议，旧节点仍可按已有协议连接。终端文档单独限制 xterm 的动态样式作用域，工作台文档使用严格样式策略。
 
