@@ -318,6 +318,11 @@ export function createApi(
   }
 
   return {
+    proxyPortTicket: (slug: string, browserId: string, signal?: AbortSignal) =>
+      json<{ entry: string; ticket: string }>("/api/v1/gateway/port-ticket", {
+        body: { slug, browserId },
+        signal,
+      }),
     async session(signal?: AbortSignal): Promise<Session> {
       const response = await request("/api/v1/catalog", { signal });
       if (response.headers.get("X-NasHub-Role") !== "human_admin") {

@@ -151,9 +151,14 @@ export class TrafficMeter {
     }
   }
 
-  watchSocket(socket: Socket, request: IncomingMessage, head: Buffer) {
-    if (accessScope(request) !== "public") return;
-    const key = appKey(request, true);
+  watchSocket(
+    socket: Socket,
+    request: IncomingMessage,
+    head: Buffer,
+    ingressKey?: string,
+  ) {
+    if (!ingressKey && accessScope(request) !== "public") return;
+    const key = ingressKey ?? appKey(request, true);
     let incoming = socket.bytesRead,
       outgoing = socket.bytesWritten;
     this.add(key, requestSize(request) + head.length, 0);
@@ -336,7 +341,10 @@ const requestSize = (request: IncomingMessage) =>
       request.httpVersion +
       "\r\n" +
       request.rawHeaders.reduce(
-        (lines, value, index) => lines + value + (index % 2 ? "\r\n" : ": "),
+        (lines, value, index) =>
+          index % 2 || /^x-loom-edge-/i.test(value)
+            ? lines
+            : lines + value + ": " + request.rawHeaders[index + 1] + "\r\n",
         "",
       ) +
       "\r\n",
@@ -352,46 +360,50 @@ const responseSize = (response: ServerResponse) =>
       "\r\n",
   );
 
+export function meterRequest(
+  meter: TrafficMeter,
+  key: string,
+  raw: IncomingMessage,
+  response: ServerResponse,
+) {
+  meter.add(key, requestSize(raw), 0);
+  const write = response.write,
+    end = response.end;
+  response.write = function (
+    this: ServerResponse,
+    ...args: Parameters<typeof write>
+  ) {
+    meter.add(
+      key,
+      0,
+      size(args[0], typeof args[1] === "string" ? args[1] : undefined),
+    );
+    return Reflect.apply(write, this, args) as boolean;
+  } as typeof write;
+  response.end = function (
+    this: ServerResponse,
+    ...args: Parameters<typeof end>
+  ) {
+    meter.add(
+      key,
+      0,
+      size(args[0], typeof args[1] === "string" ? args[1] : undefined),
+    );
+    return Reflect.apply(end, this, args) as ServerResponse;
+  } as typeof end;
+  const finish = () => {
+    if (response.headersSent) meter.add(key, 0, responseSize(response));
+  };
+  response.once("close", finish);
+  return (bytes: number) => meter.add(key, bytes, 0);
+}
+
 export function meterHttp(app: FastifyInstance, meter: TrafficMeter) {
   const inbound = new WeakMap<IncomingMessage, (bytes: number) => void>();
   app.addHook("onRequest", (request, reply, done) => {
     const raw = request.raw;
-    if (accessScope(raw) !== "public") {
-      done();
-      return;
-    }
-    const key = appKey(raw),
-      response = reply.raw;
-    meter.add(key, requestSize(raw), 0);
-    inbound.set(raw, (bytes) => meter.add(key, bytes, 0));
-    const write = response.write,
-      end = response.end;
-    response.write = function (
-      this: ServerResponse,
-      ...args: Parameters<typeof write>
-    ) {
-      meter.add(
-        key,
-        0,
-        size(args[0], typeof args[1] === "string" ? args[1] : undefined),
-      );
-      return Reflect.apply(write, this, args) as boolean;
-    } as typeof write;
-    response.end = function (
-      this: ServerResponse,
-      ...args: Parameters<typeof end>
-    ) {
-      meter.add(
-        key,
-        0,
-        size(args[0], typeof args[1] === "string" ? args[1] : undefined),
-      );
-      return Reflect.apply(end, this, args) as ServerResponse;
-    } as typeof end;
-    const finish = () => {
-      if (response.headersSent) meter.add(key, 0, responseSize(response));
-    };
-    response.once("close", finish);
+    if (accessScope(raw) === "public")
+      inbound.set(raw, meterRequest(meter, appKey(raw), raw, reply.raw));
     done();
   });
   app.addHook("preParsing", (request, _, payload, done) => {

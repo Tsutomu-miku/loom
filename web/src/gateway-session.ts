@@ -1,7 +1,7 @@
 const key = "loom:proxy-browser";
 let id: string | undefined;
 
-function browserId() {
+export function proxyBrowserId() {
   if (id) return id;
   try {
     const saved = localStorage.getItem(key);
@@ -32,7 +32,7 @@ const request = (
       authorization: "Bearer " + token,
       "content-type": "application/json",
     },
-    body: JSON.stringify({ browserId: browserId(), renew }),
+    body: JSON.stringify({ browserId: proxyBrowserId(), renew }),
     signal,
     keepalive: method === "DELETE",
   });

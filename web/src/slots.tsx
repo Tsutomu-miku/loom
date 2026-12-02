@@ -12,6 +12,7 @@ import type {
   UiSlot,
 } from "./api";
 import { errorMessage } from "./api";
+import { proxyBrowserId } from "./gateway-session";
 import { useLocale } from "./locale";
 import type { Locale } from "./locale";
 
@@ -66,6 +67,7 @@ interface MountContext {
     signal?: AbortSignal,
   ): Promise<Response>;
   apiFetch(path: string, options?: PluginRequest): Promise<unknown>;
+  openProxyApp(slug: string): Promise<void>;
   invokeAction(
     fqn: string,
     input: Json,
@@ -214,6 +216,32 @@ export function SlotMount({
           ),
         apiFetch: (path, options) =>
           api.pluginFetch(id, path, options, owner.signal, nodeId),
+        async openProxyApp(slug) {
+          const popup = window.open("about:blank", "_blank");
+          if (!popup) throw new Error("Popup blocked");
+          popup.opener = null;
+          try {
+            const { entry, ticket } = await api.proxyPortTicket(
+              slug,
+              proxyBrowserId(),
+              owner.signal,
+            );
+            const destination = new URL(
+              "/.well-known/loom-proxy-ticket",
+              entry,
+            );
+            if (
+              destination.protocol !== "https:" ||
+              !/^[a-f0-9]{64}$/.test(ticket)
+            )
+              throw new Error("Invalid proxy ticket");
+            destination.searchParams.set("ticket", ticket);
+            popup.location.replace(destination.href);
+          } catch (error) {
+            popup.close();
+            throw error;
+          }
+        },
         invokeAction: async (fqn, input, dryRun = false, confirmed = false) => {
           const run = await api.invoke(
             fqn,
