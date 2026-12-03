@@ -224,6 +224,7 @@ function Workbench({
   const [tools, setTools] = useState<Tool[]>();
   const [manifest, setManifest] = useState<UiManifest>();
   const [approvalRows, setApprovalRows] = useState<Run[]>([]);
+  const decidedApprovals = useRef(new Set<string>());
   const [nodes, setNodes] = useState<Device[]>([]);
   const [remoteManifests, setRemoteManifests] = useState<
     Awaited<ReturnType<typeof api.nodeManifests>>
@@ -386,7 +387,12 @@ function Workbench({
     const check = () => {
       void api
         .runs({ status: "pending_approval", limit: 100 }, controller.signal)
-        .then(setApprovalRows)
+        .then((rows) => {
+          if (!controller.signal.aborted)
+            setApprovalRows(
+              rows.filter((row) => !decidedApprovals.current.has(row.run_id)),
+            );
+        })
         .catch((error: unknown) => {
           if (!controller.signal.aborted) setError(errorMessage(error));
         });
@@ -593,13 +599,14 @@ function Workbench({
     setError("");
     try {
       const updated = await api.decide(run.run_id, action);
+      decidedApprovals.current.add(run.run_id);
       setApprovalRows((rows) =>
         rows.filter((row) => row.run_id !== run.run_id),
       );
       selectRun(updated);
       refreshRuns();
       notify(action === "approve" ? "已批准执行" : "已拒绝请求");
-      if (action === "approve") go("/runs");
+      if (action === "approve") go("/runs/" + updated.run_id);
     } catch (error) {
       setError(errorMessage(error));
     } finally {

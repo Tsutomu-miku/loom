@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, errorMessage, isActive } from "./api";
 import type { Api, LogEntry, Run } from "./api";
+import { newerRun } from "./run-rows";
 
 function delay(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
@@ -31,6 +32,12 @@ export function useRun(
     if (!id) return;
     const abort = new AbortController();
     const signal = abort.signal;
+    let completed = false;
+    function complete() {
+      if (completed || signal.aborted) return;
+      completed = true;
+      onComplete();
+    }
     const patch = (value: Partial<NonNullable<typeof view>>) =>
       setView((old) =>
         signal.aborted
@@ -38,6 +45,7 @@ export function useRun(
           : {
               ...(old?.id === id ? old : { id, logs: [], signal: "" }),
               ...value,
+              ...(value.run && { run: newerRun(old?.run, value.run) }),
             },
       );
     const follow = async () => {
@@ -45,6 +53,20 @@ export function useRun(
         const run = await api.run(id, true, signal);
         patch({ run, logs: run.logs ?? [], signal: "" });
         if (!isActive(run.status)) return;
+        const pollStatus = async () => {
+          while (!signal.aborted && !completed) {
+            await delay(1500, signal);
+            if (signal.aborted || completed) return;
+            try {
+              const latest = await api.run(id, false, signal);
+              patch({ run: latest });
+              if (!isActive(latest.status)) complete();
+            } catch {
+              // The stream continues independently when a status request fails.
+            }
+          }
+        };
+        void pollStatus();
         let cursor = run.log_total ?? 0;
         let backoff = 350;
         while (!signal.aborted) {
@@ -68,7 +90,7 @@ export function useRun(
                 terminal = !isActive(status);
                 setView((old) =>
                   !signal.aborted && old?.id === id && old.run
-                    ? { ...old, run: { ...old.run, status } }
+                    ? { ...old, run: newerRun(old.run, { ...old.run, status }) }
                     : old,
                 );
               },
@@ -78,7 +100,7 @@ export function useRun(
             patch({ run: latest });
             if (terminal || !isActive(latest.status)) {
               patch({ signal: "" });
-              onComplete();
+              complete();
               return;
             }
           } catch (error) {
