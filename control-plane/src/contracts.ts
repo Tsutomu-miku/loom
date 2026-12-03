@@ -13,6 +13,7 @@ export interface Action {
   name: string;
   description: string;
   risk: Risk;
+  confirm_always?: boolean;
   supports_dry_run?: boolean;
   timeout_seconds?: number;
   concurrency_key?: string;

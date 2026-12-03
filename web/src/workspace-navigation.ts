@@ -3,7 +3,7 @@ import { localizePack } from "./locale";
 import type { Locale } from "./locale";
 import { extensionUrl, findSlots, isLocalRoute } from "./slots";
 
-interface NavItem {
+export interface NavItem {
   id: string;
   label: string;
   href: string;
@@ -14,6 +14,46 @@ interface NavItem {
   groupLabel?: string;
   nodeId?: string;
   nodeName?: string;
+}
+
+export const systemGroup = "slot:工作台系统";
+const navigationKey = "loom:sidebar:v1";
+export type SidebarPreferences = {
+  groups: Record<string, boolean>;
+  pinned: string[];
+};
+
+export function loadSidebar(): SidebarPreferences {
+  try {
+    const stored = JSON.parse(localStorage.getItem(navigationKey) ?? "null");
+    return {
+      groups: Object.fromEntries(
+        Object.entries(stored?.groups ?? {}).filter(
+          ([, value]) => typeof value === "boolean",
+        ),
+      ) as Record<string, boolean>,
+      pinned: Array.isArray(stored?.pinned)
+        ? stored.pinned.filter((value: unknown) => typeof value === "string")
+        : [],
+    };
+  } catch {
+    return { groups: {}, pinned: [] };
+  }
+}
+
+export function saveSidebar(value: SidebarPreferences) {
+  try {
+    localStorage.setItem(navigationKey, JSON.stringify(value));
+  } catch {
+    // The current tab still keeps its preferences.
+  }
+}
+
+export function groupCollapsed(key: string, preferences: SidebarPreferences) {
+  return (
+    preferences.groups[key] ??
+    (key === systemGroup || key === "slot:工具与集成")
+  );
 }
 
 const standardGroups = [
@@ -158,7 +198,7 @@ export function workspaceNavigation(
     const group = groups.get(key) ?? {
       key,
       label:
-        item.groupLabel ??
+        (item.groupLabel && t(item.groupLabel)) ??
         (pack ? localizePack(locale, pack.name, pack) : t("个人插件")),
       order: pack?.ui_group?.order ?? 100,
       items: [],

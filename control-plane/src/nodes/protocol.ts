@@ -76,6 +76,7 @@ const actionSummary = z.object({
   id: z.string().max(49),
   fqn,
   risk,
+  confirm_always: z.boolean().optional(),
   name: text,
   description: text,
 });
@@ -104,6 +105,7 @@ const contract = z.object({
   name: text,
   description: text,
   risk,
+  confirm_always: z.boolean().optional(),
   fqn,
   package_revision: revision,
   execution_type: z.enum(["command", "host"]),
@@ -197,7 +199,8 @@ export function readSnapshot(frame: JsonObject): Snapshot {
         action.fqn !== entry.id + "." + action.id ||
         seen.has(action.fqn) ||
         registered?.id !== action.id ||
-        registered.risk !== action.risk
+        registered.risk !== action.risk ||
+        Boolean(registered.confirm_always) !== Boolean(action.confirm_always)
       )
         throw Error("Node catalog does not match action contracts");
       seen.add(action.fqn);

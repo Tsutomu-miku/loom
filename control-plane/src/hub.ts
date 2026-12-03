@@ -442,12 +442,14 @@ export class Hub {
     const needsConfirmation = action.risk === "confirm" && !request.dry_run;
     const autoApproved =
       needsConfirmation &&
+      !action.confirm_always &&
       identity.role === "agent" &&
       identity.allow_write === true &&
       identity.auto_approve_actions?.includes(request.fqn) === true;
     const approver = autoApproved
       ? "policy:auto_approve"
       : needsConfirmation &&
+          !action.confirm_always &&
           identity.role === "human_admin" &&
           request.confirmed === true
         ? identity.actor

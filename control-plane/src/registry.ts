@@ -60,11 +60,12 @@ export class Registry {
         return [];
       const actions = (
         status === "invalid" ? [] : (manifest?.actions ?? [])
-      ).map(({ id: actionId, name, risk, description }) => ({
+      ).map(({ id: actionId, name, risk, description, confirm_always }) => ({
         id: actionId,
         name,
         risk,
         description,
+        ...(confirm_always === undefined ? {} : { confirm_always }),
         fqn: `${id}.${actionId}`,
       }));
       if (

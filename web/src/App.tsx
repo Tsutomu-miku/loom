@@ -20,6 +20,8 @@ import {
   MessageSquare,
   Moon,
   PanelRight,
+  Pin,
+  PinOff,
   Play,
   Plug,
   Puzzle,
@@ -62,11 +64,16 @@ import { extensionUrl, findSlots, isLocalRoute, SlotMount } from "./slots";
 import type { Contribution } from "./slots";
 import { localizePack, useLocale } from "./locale";
 import {
+  groupCollapsed,
+  loadSidebar,
   nodePath,
+  saveSidebar,
+  systemGroup,
   toolPath,
   unifiedNavigation,
   workspaceHome,
 } from "./workspace-navigation";
+import type { NavItem } from "./workspace-navigation";
 import { Devices, NodeSelect } from "./nodes-view";
 import { useRun } from "./data";
 import { asDraft, asInput, publicInput, SchemaForm } from "./forms";
@@ -260,6 +267,8 @@ function Workbench({
   >({});
   const [logRevision, setLogRevision] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
+  const [sidebar, setSidebar] = useState(loadSidebar);
+  useEffect(() => saveSidebar(sidebar), [sidebar]);
   const [visitedFrames, setVisitedFrames] = useState<string[]>([]);
   const builtinFrames = useRef(new Map<string, HTMLIFrameElement>());
   const syncBuiltinFrame = useCallback(
@@ -846,12 +855,8 @@ function Workbench({
   const pageName = extensionPage
     ? packTerms(extensionPage.slot.label, extensionPage.plugin.id)
     : (system.find((item) => item.href === pageHref)?.label ?? t("工作台"));
-  function navRow(item: (typeof system)[number]) {
-    const Icon =
-      item.icon && Object.hasOwn(navigationIcons, item.icon)
-        ? navigationIcons[item.icon as keyof typeof navigationIcons]
-        : Box;
-    const active =
+  function navActive(item: NavItem) {
+    return (
       !item.external &&
       (item.tool
         ? page === "runner" &&
@@ -859,7 +864,17 @@ function Workbench({
           (item.nodeId ?? "local") === runnerNode
         : item.href === "/capabilities"
           ? page === "catalog"
-          : location.pathname + location.search === item.href);
+          : item.href === "/runs"
+            ? page === "runs"
+            : location.pathname === item.href)
+    );
+  }
+  function navRow(item: NavItem) {
+    const Icon =
+      item.icon && Object.hasOwn(navigationIcons, item.icon)
+        ? navigationIcons[item.icon as keyof typeof navigationIcons]
+        : Box;
+    const active = navActive(item);
     return (
       <a
         href={item.href}
@@ -897,6 +912,88 @@ function Workbench({
       </a>
     );
   }
+  function sidebarRow(item: NavItem) {
+    const pinned = sidebar.pinned.includes(item.href);
+    const label = t(pinned ? "取消置顶" : "置顶到常用");
+    return (
+      <div className="sidebar-nav-item" key={item.id}>
+        {navRow(item)}
+        <button
+          type="button"
+          className="sidebar-pin"
+          aria-pressed={pinned}
+          aria-label={label + " · " + item.label}
+          title={label}
+          onClick={() =>
+            setSidebar((current) => ({
+              ...current,
+              pinned: current.pinned.includes(item.href)
+                ? current.pinned.filter((href) => href !== item.href)
+                : [...current.pinned, item.href],
+            }))
+          }
+        >
+          {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+        </button>
+      </div>
+    );
+  }
+  function sidebarGroup(key: string, label: string, items: NavItem[]) {
+    const collapsed = groupCollapsed(key, sidebar);
+    const always = (item: NavItem) =>
+      navActive(item) ||
+      (item.href === "/approvals" && approvalRows.length > 0);
+    const id = "loom-sidebar-" + encodeURIComponent(key);
+    return (
+      <nav className="sidebar-group" key={key} aria-label={label}>
+        <h2 className="eyebrow">
+          <button
+            type="button"
+            className="sidebar-group-toggle"
+            aria-expanded={!collapsed}
+            aria-controls={id}
+            onClick={() =>
+              setSidebar((current) => ({
+                ...current,
+                groups: {
+                  ...current.groups,
+                  [key]: !groupCollapsed(key, current),
+                },
+              }))
+            }
+          >
+            {label}
+            <ChevronRight size={13} aria-hidden="true" />
+          </button>
+        </h2>
+        <div id={id}>
+          {items.map((item) => {
+            const hidden = collapsed && !always(item);
+            return (
+              <div
+                key={item.id}
+                className="sidebar-group-entry"
+                data-collapsed={hidden}
+                inert={hidden}
+              >
+                {sidebarRow(item)}
+              </div>
+            );
+          })}
+        </div>
+      </nav>
+    );
+  }
+  const availablePins = new Map(
+    [...installed.flatMap((group) => group.items), ...system].map((item) => [
+      item.href,
+      item,
+    ]),
+  );
+  const favorites = sidebar.pinned.flatMap((href) => {
+    const item = availablePins.get(href);
+    return item ? [item] : [];
+  });
   const renderResult = (run: Run | undefined) => {
     const replacement =
       run?.result &&
@@ -988,24 +1085,24 @@ function Workbench({
           <kbd>{mod}K</kbd>
         </button>
         <div className="sidebar-scroll">
+          {favorites.length > 0 && (
+            <nav className="sidebar-favorites" aria-label={t("常用")}>
+              <h2 className="eyebrow">{t("常用")}</h2>
+              {favorites.map(sidebarRow)}
+            </nav>
+          )}
           {!!installed.length && (
             <div
               className="installed-nav"
               role="group"
               aria-label={t("已安装插件")}
             >
-              {installed.map((group) => (
-                <nav key={group.key} aria-label={group.label}>
-                  <h2 className="eyebrow">{group.label}</h2>
-                  {group.items.map(navRow)}
-                </nav>
-              ))}
+              {installed.map((group) =>
+                sidebarGroup(group.key, group.label, group.items),
+              )}
             </div>
           )}
-          <nav className="system-nav" aria-label={t("工作台系统")}>
-            <h2 className="eyebrow">{t("工作台系统")}</h2>
-            {system.map(navRow)}
-          </nav>
+          {sidebarGroup(systemGroup, t("工作台系统"), system)}
         </div>
         <footer className="sidebar-footer">
           <span className="user">
