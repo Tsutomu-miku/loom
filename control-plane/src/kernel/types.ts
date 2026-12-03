@@ -277,6 +277,7 @@ export interface MemoryService {
 }
 export interface McpBridgeOptions {
   allowWrite?: boolean;
+  autoApproveActions?: string[];
   tags?: string[];
   tools?: string[];
 }
@@ -438,6 +439,7 @@ export interface PluginRuns {
   get(id: string): Run;
   reject(id: string): Run;
   listPending?(): PendingApprovalSummary[];
+  getWeixinStatus?(id: string): Run["status"] | undefined;
   decideWeixinBatch?(
     ids: string[],
     approve: boolean,
@@ -449,8 +451,12 @@ export interface PluginRuns {
 }
 
 export type PluginRunAccess = Pick<PluginContext, "actions"> & {
-  runs: Omit<PluginRuns, "listPending" | "decideWeixinBatch">;
+  runs: Omit<
+    PluginRuns,
+    "listPending" | "decideWeixinBatch" | "getWeixinStatus"
+  >;
   listPendingWeixin?(): PendingApprovalSummary[];
+  getWeixinStatus?(id: string): Run["status"] | undefined;
   decideWeixin?(
     id: string,
     approve: boolean,

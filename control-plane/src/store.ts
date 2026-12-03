@@ -27,6 +27,7 @@ export interface Identity extends Scope {
   actor: string;
   role: "human_admin" | "agent";
   allow_write?: boolean;
+  auto_approve_actions?: string[];
 }
 
 export interface Run {
@@ -179,9 +180,10 @@ export class Store {
     const encoded = this.db
       .prepare("SELECT identity_json FROM tokens WHERE hash = ?")
       .get(hash)?.identity_json;
-    return typeof encoded === "string"
-      ? (JSON.parse(encoded) as Identity)
-      : undefined;
+    if (typeof encoded !== "string") return;
+    const identity = JSON.parse(encoded) as Identity;
+    delete identity.auto_approve_actions;
+    return identity;
   }
 
   create(job: Job, run: Run) {

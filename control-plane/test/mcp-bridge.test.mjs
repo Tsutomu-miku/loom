@@ -255,3 +255,123 @@ test("MCP wait control stays local and never polls approval or zero-wait calls",
     { tool: "invoke_action", args: { fqn: "fixture.read" } },
   ]);
 });
+
+test("Loom Bot approval selections are temporary, exact, auditable and respect write scope", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "loom-policy-test-"));
+  const plugin = join(directory, "loom-bot");
+  await mkdir(plugin);
+  const key = Symbol.for("loom.approval-policy.test");
+  await writeFile(
+    join(plugin, "plugin.yaml"),
+    JSON.stringify({
+      ...fixture,
+      id: "loom-bot",
+      provides: [],
+      skills: [],
+    }),
+  );
+  await writeFile(
+    join(plugin, "host.mjs"),
+    `
+    export function apply(ctx) {
+      globalThis[Symbol.for("loom.approval-policy.test")] = ctx;
+      for(const id of ["allowed", "other"]) ctx.registerAction({
+        id, name:id, description:id, risk:"confirm", supports_dry_run:true,
+        input_schema:{type:"object"}, handler:()=>({ok:true,summary:"done"})
+      });
+    }
+  `,
+  );
+  const profile = join(directory, "profile.yaml");
+  await writeFile(
+    profile,
+    JSON.stringify({
+      api_version: "hub-profile/v1",
+      name: "policy-fixture",
+      plugins: [{ id: "loom-bot", source: plugin }],
+    }),
+  );
+  const external = "fixture_persistent_agent_token_123456";
+  const app = createServer({
+    data: join(directory, "data"),
+    tools: join(root, "tools"),
+    profile,
+    mock: false,
+    toolConfig: {},
+    identities: [
+      { token: admin, identity: { role: "human_admin", actor: "human:admin" } },
+      {
+        token: external,
+        identity: {
+          role: "agent",
+          actor: "agent:plugin:loom-bot",
+          allow_write: true,
+          auto_approve_actions: ["loom-bot.allowed"],
+        },
+      },
+    ],
+  });
+  t.after(async () => {
+    await app.close();
+    delete globalThis[key];
+    await rm(directory, { recursive: true, force: true });
+  });
+  const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+  const ctx = globalThis[key];
+  assert.throws(
+    () => ctx.createMcpBridge({ autoApproveActions: ["*"] }),
+    /Invalid automatic/,
+  );
+  assert.throws(
+    () =>
+      ctx.createMcpBridge({
+        autoApproveActions: Array(101).fill("loom-bot.allowed"),
+      }),
+    /Invalid automatic/,
+  );
+  const bridge = ctx.createMcpBridge({
+    autoApproveActions: ["loom-bot.allowed"],
+  });
+  const noWrite = ctx.createMcpBridge({
+    allowWrite: false,
+    autoApproveActions: ["loom-bot.allowed"],
+  });
+  async function invoke(action, token, dry_run = false) {
+    const response = await fetch(
+      origin + "/api/v1/actions/loom-bot." + action + "/invoke",
+      {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + token,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ input: {}, dry_run, confirmed: true }),
+      },
+    );
+    assert.equal(response.status, 202);
+    return response.json();
+  }
+  const approved = await invoke("allowed", bridge.env.LOOM_TOKEN);
+  assert.equal(approved.status, "queued");
+  assert.equal(approved.actor, "agent:plugin:loom-bot");
+  assert.equal(approved.approved_by, "policy:auto_approve");
+  assert.equal(approved.decided_by, "policy:auto_approve");
+  assert.equal(
+    (await invoke("other", bridge.env.LOOM_TOKEN)).status,
+    "pending_approval",
+  );
+  assert.equal((await invoke("allowed", external)).status, "pending_approval");
+  assert.equal(
+    (await invoke("allowed", noWrite.env.LOOM_TOKEN)).status,
+    "pending_approval",
+  );
+  assert.equal(
+    (await invoke("allowed", bridge.env.LOOM_TOKEN, true)).approved_by,
+    null,
+  );
+  bridge.dispose();
+  const unauthorized = await fetch(origin + "/api/v1/runs/" + approved.run_id, {
+    headers: { authorization: "Bearer " + bridge.env.LOOM_TOKEN },
+  });
+  assert.equal(unauthorized.status, 401);
+});

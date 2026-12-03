@@ -1,4 +1,4 @@
-import { reconcileRunRows } from "./run-rows";
+import { newerRun, reconcileRunRows } from "./run-rows";
 import type { Device } from "./api";
 import { NodeSelect } from "./nodes-view";
 import { useLocale } from "./locale";
@@ -304,29 +304,44 @@ export function Runs({
       setRuns((rows) => reconcileRunRows(rows, visibleRun, status));
   }, [visibleRun, status]);
   const [error, setError] = useState("");
+  const executing =
+    liveRun?.status === "queued" || liveRun?.status === "running";
   useEffect(() => {
     const controller = new AbortController();
-    const refresh = () => {
-      void api
-        .runs(
+    let timer: ReturnType<typeof setTimeout>;
+    let fast = executing;
+    const refresh = async () => {
+      try {
+        const value = await api.runs(
           { status, tool, node_id: device, limit: pageSize, offset },
           controller.signal,
-        )
-        .then((value) => {
-          setRuns(value);
-          setError("");
-        })
-        .catch((error: unknown) => {
-          if (!controller.signal.aborted) setError(errorMessage(error));
+        );
+        if (controller.signal.aborted) return;
+        setRuns((rows) => {
+          const previous = new Map(rows?.map((row) => [row.run_id, row]));
+          return value
+            .map((row) => newerRun(previous.get(row.run_id), row))
+            .filter((row) => !status || row.status === status);
         });
+        setError("");
+        fast =
+          executing ||
+          value.some(
+            (run) => run.status === "queued" || run.status === "running",
+          );
+      } catch (error: unknown) {
+        if (!controller.signal.aborted) setError(errorMessage(error));
+      } finally {
+        if (!controller.signal.aborted)
+          timer = setTimeout(() => void refresh(), fast ? 1500 : 5000);
+      }
     };
-    refresh();
-    const timer = setInterval(refresh, 5000);
+    void refresh();
     return () => {
       controller.abort();
-      clearInterval(timer);
+      clearTimeout(timer);
     };
-  }, [api, status, tool, device, offset, version]);
+  }, [api, status, tool, device, offset, version, executing]);
   return (
     <>
       <div className="view-head">

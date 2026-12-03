@@ -140,6 +140,7 @@ export class Hub {
         reject: (runId) => this.decide(identity, runId, false),
       },
       ...(id === "notification-center" && {
+        getWeixinStatus: (runId: string) => this.store.get(runId)?.status,
         listPendingWeixin: () =>
           this.store
             .list({ status: "pending_approval", limit: 50, offset: 0 })
@@ -197,6 +198,19 @@ export class Hub {
     const url = this.loopbackUrl();
     if (!url || this.shutdown.signal.aborted)
       throw new Error("Local MCP listener is unavailable");
+    const requested = options.autoApproveActions ?? [];
+    if (
+      !Array.isArray(requested) ||
+      requested.length > 100 ||
+      !requested.every(
+        (fqn) =>
+          typeof fqn === "string" &&
+          /^[a-z][a-z0-9-]{1,48}\.[a-z][a-z0-9_-]{1,48}$/.test(fqn),
+      )
+    )
+      throw new Error("Invalid automatic approval action list");
+    if (requested.length && pluginId !== "loom-bot")
+      throw new Error("Automatic approval is scoped to Loom Bot bridges");
     const token = "loom_mcp_" + randomBytes(32).toString("hex");
     this.redact.add(token);
     this.store.registerEphemeralToken(token, {
@@ -204,6 +218,7 @@ export class Hub {
       allow_write: options.allowWrite ?? true,
       tags: options.tags,
       tools: options.tools,
+      auto_approve_actions: [...new Set(requested)],
     });
     return {
       command: process.execPath,
@@ -425,12 +440,20 @@ export class Hub {
     const revision = this.targetRevision(target);
     const lock = this.lockKey(action, input, target.node_id);
     const needsConfirmation = action.risk === "confirm" && !request.dry_run;
-    const confirmed =
+    const autoApproved =
       needsConfirmation &&
-      identity.role === "human_admin" &&
-      request.confirmed === true;
+      identity.role === "agent" &&
+      identity.allow_write === true &&
+      identity.auto_approve_actions?.includes(request.fqn) === true;
+    const approver = autoApproved
+      ? "policy:auto_approve"
+      : needsConfirmation &&
+          identity.role === "human_admin" &&
+          request.confirmed === true
+        ? identity.actor
+        : null;
     const status =
-      needsConfirmation && !confirmed ? "pending_approval" : "queued";
+      needsConfirmation && !approver ? "pending_approval" : "queued";
     if (status === "queued") this.ensureAvailable(action, lock);
     const run: Run = {
       package_revision: revision,
@@ -447,8 +470,8 @@ export class Hub {
       created_at: new Date().toISOString(),
       started_at: null,
       finished_at: null,
-      approved_by: confirmed ? identity.actor : null,
-      decided_by: confirmed ? identity.actor : null,
+      approved_by: approver,
+      decided_by: approver,
       input: publicRedactor.value(input) as JsonObject,
       reason:
         request.reason === undefined
@@ -460,6 +483,7 @@ export class Hub {
       run,
     );
     this.publishRunEvent("core.run.updated", run);
+    if (autoApproved) this.publishRunEvent("core.approval.decided", run);
     if (status === "queued")
       this.enqueue(target, revision, invocation, config, secrets, lock);
     else this.publishRunEvent("core.approval.requested", run);

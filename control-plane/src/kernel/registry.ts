@@ -129,6 +129,7 @@ export class ContributionRegistry {
             principal: string;
             approve: boolean | undefined;
             active: boolean;
+            decided: Set<string>;
           }>()
         : undefined;
     const ctx: PluginContext = {
@@ -158,6 +159,13 @@ export class ContributionRegistry {
             if (!list) throw new Error("Weixin approval access is unavailable");
             return list();
           },
+          getWeixinStatus(runId) {
+            if (!weixinApproval.getStore()?.decided.has(runId))
+              throw new Error(
+                "A current authenticated Weixin decision is required",
+              );
+            return getRunAccess().getWeixinStatus?.(runId);
+          },
           decideWeixinBatch(ids, approve) {
             const evidence = weixinApproval.getStore();
             if (!evidence?.active || evidence.approve !== approve)
@@ -180,15 +188,14 @@ export class ContributionRegistry {
               throw new Error("Weixin approval access is unavailable");
             return ids.map((id) => {
               try {
-                return {
+                const status = decide(
                   id,
-                  status: decide(
-                    id,
-                    approve,
-                    evidence.channelId,
-                    evidence.principal,
-                  ).status,
-                };
+                  approve,
+                  evidence.channelId,
+                  evidence.principal,
+                ).status;
+                evidence.decided.add(id);
+                return { id, status };
               } catch (error) {
                 return {
                   id,
@@ -396,11 +403,13 @@ export class ContributionRegistry {
                 ? batch[1]!.toLowerCase() === "approve"
                 : undefined,
               active: true,
+              decided: new Set<string>(),
             };
             try {
               return await weixinApproval.run(proof, () => handler(event));
             } finally {
               proof.active = false;
+              proof.decided.clear();
             }
           };
           record.cleanup.push(this.events.on(pattern, secured));
