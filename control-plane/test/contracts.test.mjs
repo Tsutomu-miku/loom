@@ -25,6 +25,14 @@ test("all repository examples satisfy the manifest and nested JSON Schema contra
 for (const [name, change, path] of [
   ["missing risk", (manifest) => delete manifest.actions[0].risk, "/risk"],
   [
+    "confirm_always on a read action",
+    (manifest) => {
+      manifest.actions[0].risk = "read";
+      manifest.actions[0].confirm_always = true;
+    },
+    "/risk",
+  ],
+  [
     "invalid ID",
     (manifest) => {
       manifest.id = "Bad/ID";

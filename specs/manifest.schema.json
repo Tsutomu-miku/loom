@@ -171,6 +171,10 @@
           "enum": ["read", "write", "confirm"],
           "description": "Mandatory risk classification enforced by the Policy Engine."
         },
+        "confirm_always": {
+          "type": "boolean",
+          "description": "Always queue real executions for human approval, including when automatic approval is configured."
+        },
         "supports_dry_run": {
           "type": "boolean",
           "default": false
@@ -251,7 +255,12 @@
             }
           ]
         }
-      }
+      },
+      "if": {
+        "required": ["confirm_always"],
+        "properties": { "confirm_always": { "const": true } }
+      },
+      "then": { "properties": { "risk": { "const": "confirm" } } }
     }
   }
 }

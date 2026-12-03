@@ -113,6 +113,7 @@ export interface ActionSummary {
   name: string;
   description: string;
   risk: Risk;
+  confirm_always?: boolean;
 }
 export interface Tool {
   node_id?: string;

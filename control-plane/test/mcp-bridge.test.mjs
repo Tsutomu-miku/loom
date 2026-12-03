@@ -275,8 +275,9 @@ test("Loom Bot approval selections are temporary, exact, auditable and respect w
     `
     export function apply(ctx) {
       globalThis[Symbol.for("loom.approval-policy.test")] = ctx;
-      for(const id of ["allowed", "other"]) ctx.registerAction({
+      for(const id of ["allowed", "other", "locked"]) ctx.registerAction({
         id, name:id, description:id, risk:"confirm", supports_dry_run:true,
+        ...(id === "locked" && { confirm_always: true }),
         input_schema:{type:"object"}, handler:()=>({ok:true,summary:"done"})
       });
     }
@@ -330,7 +331,7 @@ test("Loom Bot approval selections are temporary, exact, auditable and respect w
     /Invalid automatic/,
   );
   const bridge = ctx.createMcpBridge({
-    autoApproveActions: ["loom-bot.allowed"],
+    autoApproveActions: ["loom-bot.allowed", "loom-bot.locked"],
   });
   const noWrite = ctx.createMcpBridge({
     allowWrite: false,
@@ -356,6 +357,23 @@ test("Loom Bot approval selections are temporary, exact, auditable and respect w
   assert.equal(approved.actor, "agent:plugin:loom-bot");
   assert.equal(approved.approved_by, "policy:auto_approve");
   assert.equal(approved.decided_by, "policy:auto_approve");
+  const locked = await invoke("locked", bridge.env.LOOM_TOKEN);
+  assert.equal(locked.status, "pending_approval");
+  assert.equal(locked.approved_by, null);
+  assert.equal((await invoke("locked", admin)).status, "pending_approval");
+  assert.equal(
+    (await invoke("locked", bridge.env.LOOM_TOKEN, true)).status,
+    "queued",
+  );
+  const catalog = await fetch(origin + "/api/v1/catalog", {
+    headers: { authorization: "Bearer " + admin },
+  }).then((response) => response.json());
+  assert.equal(
+    catalog
+      .find((tool) => tool.id === "loom-bot")
+      .actions.find((action) => action.id === "locked").confirm_always,
+    true,
+  );
   assert.equal(
     (await invoke("other", bridge.env.LOOM_TOKEN)).status,
     "pending_approval",

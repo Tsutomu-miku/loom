@@ -265,6 +265,86 @@ kbd {
 .sidebar nav + nav {
   margin-top: 11px;
 }
+.sidebar-favorites,
+.installed-nav + .sidebar-group {
+  margin-bottom: 8px;
+}
+.sidebar-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  background: none;
+  border: 0;
+  padding: 1px 0;
+  cursor: pointer;
+}
+.sidebar-group-toggle:hover {
+  color: var(--text-primary);
+}
+.sidebar-group-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.sidebar-group-entry {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 140ms ease;
+}
+.sidebar-group-entry[data-collapsed="true"] {
+  grid-template-rows: 0fr;
+}
+.sidebar-nav-item {
+  min-height: 0;
+  overflow: clip;
+  position: relative;
+}
+.sidebar-nav-item .nav-row {
+  padding-inline-end: 30px;
+}
+.sidebar-nav-item .nav-row:focus-visible {
+  outline-offset: -2px;
+}
+.sidebar-pin {
+  position: absolute;
+  inset-inline-end: 3px;
+  inset-block-start: 3px;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  cursor: pointer;
+}
+.sidebar-nav-item:hover .sidebar-pin,
+.sidebar-nav-item:focus-within .sidebar-pin,
+.sidebar-pin[aria-pressed="true"] {
+  opacity: 1;
+}
+.sidebar-pin:hover,
+.sidebar-pin[aria-pressed="true"] {
+  color: var(--brand-fg);
+}
+.sidebar-pin:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: none) {
+  .sidebar-pin {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-group-entry {
+    transition: none;
+  }
+}
 .eyebrow,
 .inspector h2,
 .approval-body h2 {
