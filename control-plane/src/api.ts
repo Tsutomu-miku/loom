@@ -9,6 +9,7 @@ import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Config } from "./config.js";
 import { Hub, HubError } from "./hub.js";
+import { waitForRun } from "./wait-run.js";
 import { registerPluginHttp } from "./kernel/http.js";
 import { Upgrades } from "./kernel/upgrades.js";
 import { registerPluginWebSockets } from "./kernel/websocket.js";
@@ -25,9 +26,11 @@ import {
 import {
   catalogSchema,
   describeSchema,
+  describeBatchSchema,
   draftSchema,
   getSchema,
   invokeSchema,
+  invokeBatchSchema,
   listSchema,
 } from "./protocol.js";
 
@@ -191,10 +194,12 @@ export function createServer(config: Config, { edge = false } = {}) {
       .header("Cache-Control", "no-store")
       .header("X-NasHub-Role", actor.role)
       .header("X-NasHub-Mode", config.mock ? "mock" : "live");
-    return hub.catalog(
-      actor,
-      catalogSchema.extend({ enabled: queryBoolean }).parse(request.query),
-    );
+    const { compact, ...filters } = catalogSchema
+      .extend({ enabled: queryBoolean, compact: queryBoolean })
+      .parse(request.query);
+    return compact
+      ? hub.compactCatalog(actor, filters)
+      : hub.catalog(actor, filters);
   });
   app.get("/api/v1/actions/:fqn", (request) =>
     hub.describe(
@@ -203,6 +208,74 @@ export function createServer(config: Config, { edge = false } = {}) {
       describeSchema.pick({ node_id: true }).parse(request.query).node_id,
     ),
   );
+  const itemError = (error: unknown) =>
+    error instanceof HubError ? error.message : "Action request failed";
+  app.post("/api/v1/actions/describe", (request) => {
+    const actor = identity(request);
+    const { fqns, node_id } = describeBatchSchema.parse(request.body);
+    return {
+      results: fqns.map((fqn) => {
+        try {
+          return { fqn, ok: true, contract: hub.describe(actor, fqn, node_id) };
+        } catch (error) {
+          return { fqn, ok: false, error: itemError(error) };
+        }
+      }),
+    };
+  });
+  app.post("/api/v1/actions/batch", async (request) => {
+    const actor = identity(request);
+    const { calls, wait_ms = 10000 } = invokeBatchSchema.parse(request.body);
+    const preflight = calls.map(({ fqn, node_id }) => {
+      try {
+        return { risk: hub.actionRisk(actor, fqn, node_id) };
+      } catch (error) {
+        return { error: itemError(error) };
+      }
+    });
+    if (preflight.some((row) => row.risk && row.risk !== "read"))
+      throw new HubError(422, "read_only_batch_required");
+    const results = await Promise.all(
+      calls.map(async ({ id, fqn, ...input }, index) => {
+        const label = { ...(id === undefined ? {} : { id }), fqn };
+        const problem = preflight[index]?.error;
+        if (problem)
+          return { ...label, ok: false, status: "error", error: problem };
+        try {
+          const initial = hub.invoke(
+            actor,
+            { fqn, ...input, dry_run: false },
+            undefined,
+            true,
+          );
+          const run = await waitForRun(
+            initial,
+            (runId) => hub.get(actor, runId),
+            wait_ms,
+          );
+          return {
+            ...label,
+            ok: run.status === "succeeded",
+            status: run.status,
+            run_id: run.run_id,
+            summary: run.result?.summary,
+            data: run.result?.data,
+            error: ["failed", "timed_out", "rejected"].includes(run.status)
+              ? (run.result?.summary ?? run.status)
+              : undefined,
+          };
+        } catch (error) {
+          return {
+            ...label,
+            ok: false,
+            status: "error",
+            error: itemError(error),
+          };
+        }
+      }),
+    );
+    return { results };
+  });
   app.post("/api/v1/actions/:fqn/invoke", (request, reply) => {
     const actor = identity(request);
     const { fqn } = describeSchema.pick({ fqn: true }).parse(request.params);

@@ -425,6 +425,9 @@ export interface PluginActions {
   catalog(
     filters?: CatalogFilters & { node_id?: string },
   ): ReturnType<Hub["catalog"]>;
+  catalogCompact?(
+    filters?: CatalogFilters & { node_id?: string },
+  ): ReturnType<Hub["compactCatalog"]>;
   describe(fqn: string, nodeId?: string): ReturnType<Hub["describe"]>;
   validate(fqn: string, input: JsonObject, nodeId?: string): void;
   invoke(request: PluginActionRequest): Run;

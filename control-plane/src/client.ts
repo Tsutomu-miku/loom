@@ -55,6 +55,10 @@ export class Client {
           undefined,
           { node_id: args.node_id },
         );
+      case "describe_actions":
+        return this.request("/actions/describe", args, undefined, signal);
+      case "batch_invoke":
+        return this.request("/actions/batch", args, undefined, signal, 45000);
       case "invoke_action": {
         const { fqn, ...body } = args;
         return this.request(
@@ -83,6 +87,7 @@ export class Client {
     body?: JsonObject,
     query?: JsonObject,
     signal?: AbortSignal,
+    timeoutMs = 15000,
   ): Promise<unknown> {
     const url = new URL(`/api/v1${path}`, this.baseUrl);
     for (const [key, value] of Object.entries(query ?? {})) {
@@ -99,8 +104,8 @@ export class Client {
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: "error",
         signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-          : AbortSignal.timeout(15000),
+          ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+          : AbortSignal.timeout(timeoutMs),
       });
     } catch {
       throw new Error("Could not reach the control plane");

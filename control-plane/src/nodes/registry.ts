@@ -672,6 +672,7 @@ export class NodeRegistry {
                 ...row.tags,
                 ...row.actions.flatMap((action) => [
                   action.id,
+                  action.fqn,
                   action.name,
                   action.description,
                 ]),

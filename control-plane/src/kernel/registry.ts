@@ -140,6 +140,8 @@ export class ContributionRegistry {
       config: Object.freeze(structuredClone(entry.config)),
       actions: {
         catalog: (filters) => getRunAccess().actions.catalog(filters),
+        catalogCompact: (filters) =>
+          getRunAccess().actions.catalogCompact?.(filters) ?? [],
         describe: (...args) => getRunAccess().actions.describe(...args),
         validate: (...args) => getRunAccess().actions.validate(...args),
         invoke: (request) => getRunAccess().actions.invoke(request),

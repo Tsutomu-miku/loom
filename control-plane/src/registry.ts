@@ -77,6 +77,7 @@ export class Registry {
           ...(manifest?.tags ?? []),
           ...actions.flatMap((action) => [
             action.id,
+            action.fqn,
             action.name,
             action.description,
           ]),

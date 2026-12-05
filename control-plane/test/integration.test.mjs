@@ -223,6 +223,8 @@ test("CLI and stdio MCP use the same six API capabilities end to end", async (t)
     definitions.tools.map((tool) => tool.name).sort(),
     [
       "catalog_list",
+      "describe_actions",
+      "batch_invoke",
       "describe_action",
       "get_run",
       "invoke_action",

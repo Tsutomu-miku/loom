@@ -194,10 +194,12 @@ export LOOM_AGENTS="$(node -p 'JSON.stringify([{ name: "local-agent", token: pro
   export LOOM_API_URL="http://127.0.0.1:3080"
   export LOOM_TOKEN="$DEV_AGENT_TOKEN"
 
-  pnpm --silent nas-hub catalog --json
-  pnpm --silent nas-hub describe <tool.action> --json
-  pnpm --silent nas-hub run <tool.action> --input '{}' --json
+  pnpm --silent loom catalog --compact
+  pnpm --silent loom describe <tool.action> --json
+  pnpm --silent loom run <tool.action> --input '{}' --json
   ```
+
+[Loom CLI 使用指南](docs/cli-guide.md)包含默认等待、文件与管道输入、批量只读调用和 MCP 的用法。
 
 ### 5. 接入第二台设备（`loom node`）
 
