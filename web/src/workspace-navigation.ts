@@ -18,6 +18,10 @@ export interface NavItem {
 
 export const systemGroup = "slot:工作台系统";
 const navigationKey = "loom:sidebar:v1";
+const hostGroup = "主机与运维";
+const legacyHostGroup = "NAS 运维";
+const canonicalGroup = (name?: string) =>
+  name === legacyHostGroup ? hostGroup : name;
 export type SidebarPreferences = {
   groups: Record<string, boolean>;
   pinned: string[];
@@ -52,6 +56,9 @@ export function saveSidebar(value: SidebarPreferences) {
 export function groupCollapsed(key: string, preferences: SidebarPreferences) {
   return (
     preferences.groups[key] ??
+    (key === "slot:" + hostGroup
+      ? preferences.groups["slot:" + legacyHostGroup]
+      : undefined) ??
     (key === systemGroup || key === "slot:工具与集成")
   );
 }
@@ -59,7 +66,7 @@ export function groupCollapsed(key: string, preferences: SidebarPreferences) {
 const standardGroups = [
   "工作台",
   "AI 协作",
-  "NAS 运维",
+  hostGroup,
   "工具与集成",
   "生活账单",
   "个人插件",
@@ -93,7 +100,9 @@ export function workspaceHome(manifest: UiManifest | undefined) {
       slot.route.startsWith("/p/"),
   );
   const preferred =
-    pages.find(({ plugin }) => plugin.id === "nas-dashboard") ?? pages[0];
+    pages.find(({ plugin }) => plugin.id === "host-monitor") ??
+    pages.find(({ plugin }) => plugin.id === "nas-dashboard") ??
+    pages[0];
   return preferred?.slot.route ?? "/capabilities";
 }
 
@@ -156,16 +165,18 @@ export function workspaceNavigation(
           packs.get(plugin.id),
           plugin,
         );
+    const group = canonicalGroup(slot.group);
     entries.set(key, {
       id: key,
       label,
       href,
       icon: slot.icon,
       external: !!external,
-      group: slot.group,
+      group,
       groupLabel:
-        slot.group &&
-        localizePack(locale, slot.group, packs.get(plugin.id), plugin),
+        group === hostGroup
+          ? t(hostGroup)
+          : group && localizePack(locale, group, packs.get(plugin.id), plugin),
     });
   }
   for (const tool of tools ?? []) {
