@@ -108,6 +108,8 @@ export class Hub {
     return {
       actions: {
         catalog: (filters = {}) => this.catalog(identity, filters),
+        catalogCompact: (filters = {}) =>
+          this.compactCatalog(identity, filters),
         describe: (fqn, nodeId) => this.describe(identity, fqn, nodeId),
         validate: (fqn, input, nodeId) => {
           const target = this.find(identity, fqn, nodeId);
@@ -261,6 +263,50 @@ export class Hub {
     ];
   }
 
+  compactCatalog(
+    identity: Identity,
+    filters: CatalogFilters & { node_id?: string },
+  ) {
+    return this.catalog(identity, filters).flatMap((tool) =>
+      tool.actions.map((summary) => {
+        const { action } = this.find(identity, summary.fqn, tool.node_id);
+        const schema = action.input_schema;
+        const required = Array.isArray(schema?.required)
+          ? schema.required.filter(
+              (key): key is string => typeof key === "string",
+            )
+          : [];
+        const complex =
+          schema &&
+          [
+            "oneOf",
+            "anyOf",
+            "allOf",
+            "$ref",
+            "if",
+            "dependentRequired",
+            "dependentSchemas",
+          ].some((key) => Object.hasOwn(schema, key));
+        return {
+          fqn: summary.fqn,
+          node_id: tool.node_id,
+          risk: summary.risk,
+          description: this.redact
+            .text(summary.description)
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 140),
+          required: required.slice(0, 16),
+          ...(complex || required.length > 16 ? { complex: true } : {}),
+        };
+      }),
+    );
+  }
+
+  actionRisk(identity: Identity, fqn: string, nodeId?: string) {
+    return this.find(identity, fqn, nodeId).action.risk;
+  }
+
   describe(identity: Identity, fqn: string, nodeId?: string) {
     const target = this.find(identity, fqn, nodeId);
     return this.describeTarget(target, fqn);
@@ -387,12 +433,15 @@ export class Hub {
       reason?: string;
     },
     trigger?: "schedule",
+    readOnly = false,
   ) {
     if (this.shutdown.signal.aborted)
       throw new HubError(503, "Control plane is stopping");
     if (this.changing) throw new HubError(409, "Plugins are reloading");
     const target = this.find(identity, request.fqn, request.node_id);
     const { action, manifest, tool } = target;
+    if (readOnly && action.risk !== "read")
+      throw new HubError(422, "read_only_batch_required");
     this.runnable(tool.status, action);
     if (
       action.risk === "write" &&

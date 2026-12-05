@@ -6,36 +6,21 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { JsonObject } from "./contracts.js";
 import { tools } from "./protocol.js";
 import type { ToolName } from "./protocol.js";
-import { setTimeout as delay } from "node:timers/promises";
-import { isObject } from "./contracts.js";
+import { waitForRun } from "./wait-run.js";
 
 export async function invokeAndWait(
   client: Pick<Client, "call">,
   args: JsonObject,
+  limit = 10000,
 ) {
   const { wait_ms, ...body } = args;
-  const waitMs = typeof wait_ms === "number" ? Math.min(wait_ms, 10000) : 10000;
-  let run = await client.call("invoke_action", body);
-  const deadline = performance.now() + waitMs;
-  const expiration = AbortSignal.timeout(waitMs);
-  let interval = 80;
-  while (
-    isObject(run) &&
-    (run.status === "queued" || run.status === "running") &&
-    typeof run.run_id === "string" &&
-    performance.now() < deadline
-  ) {
-    await delay(Math.max(0, Math.min(interval, deadline - performance.now())));
-    if (performance.now() >= deadline) break;
-    try {
-      run = await client.call("get_run", { run_id: run.run_id }, expiration);
-    } catch (error) {
-      if (expiration.aborted) return run;
-      throw error;
-    }
-    interval = Math.min(300, interval * 2);
-  }
-  return run;
+  const waitMs = typeof wait_ms === "number" ? Math.min(wait_ms, limit) : limit;
+  const run = await client.call("invoke_action", body);
+  return waitForRun(
+    run,
+    (id, signal) => client.call("get_run", { run_id: id }, signal),
+    waitMs,
+  );
 }
 
 export async function serveMcp(client: Client) {

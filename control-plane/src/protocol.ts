@@ -7,6 +7,7 @@ export const catalogSchema = z
     kind: z.enum(["script", "service", "adapter"]).optional(),
     keyword: z.string().optional(),
     enabled: z.boolean().optional(),
+    compact: z.boolean().optional(),
     node_id: nodeId.optional(),
   })
   .strict();
@@ -19,6 +20,28 @@ export const invokeSchema = describeSchema.extend({
   confirmed: z.boolean().default(false),
   reason: z.string().max(500).optional(),
 });
+export const describeBatchSchema = z
+  .object({
+    fqns: z.array(describeSchema.shape.fqn).min(1).max(20),
+    node_id: nodeId.optional(),
+  })
+  .strict();
+const wait = z.number().int().min(0).max(30000).optional();
+export const invokeBatchSchema = z
+  .object({
+    calls: z
+      .array(
+        describeSchema.extend({
+          id: z.string().min(1).max(100).optional(),
+          input: invokeSchema.shape.input,
+        }),
+      )
+      .min(1)
+      .max(10),
+    wait_ms: wait,
+  })
+  .strict();
+
 export const getSchema = z
   .object({
     run_id: z.string().regex(/^run_[a-f0-9-]{36}$/),
@@ -66,9 +89,19 @@ export const tools = {
     description:
       "Read a fully qualified action's input, risk, and output contracts.",
   },
+  describe_actions: {
+    schema: describeBatchSchema,
+    description:
+      "Read full contracts for up to 20 actions. Missing actions are reported individually.",
+  },
+  batch_invoke: {
+    schema: invokeBatchSchema,
+    description:
+      "Run up to 10 read-only actions concurrently. A write or confirm action rejects the entire batch.",
+  },
   invoke_action: {
     schema: invokeSchema.extend({
-      wait_ms: z.number().int().min(0).max(30000).optional(),
+      wait_ms: wait,
     }),
     description:
       "Run an action with validated input. Final execution of confirm actions requires human approval.",
