@@ -136,8 +136,18 @@ const navigationIcons = {
   Wrench,
 };
 const appThemeKey = "nas-hub:theme";
+const mobileNavigationQuery = "(max-width: 767px)";
 const isMac = /Mac|iPhone|iPad/i.test(navigator.platform);
 const mod = isMac ? "⌘" : "Ctrl+";
+
+function PageLoading({ label }: { label: string }) {
+  return (
+    <div className="empty stage-placeholder" role="status">
+      <span className="lm-skeleton" aria-hidden="true" />
+      {label}
+    </div>
+  );
+}
 
 function readRoute(): Route {
   const [, page, tool, action] = location.pathname.split("/");
@@ -267,6 +277,66 @@ function Workbench({
   >({});
   const [logRevision, setLogRevision] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
+  const [mobile, setMobile] = useState(
+    () => matchMedia(mobileNavigationQuery).matches,
+  );
+  const sidebarPanel = useRef<HTMLElement>(null);
+  const navToggle = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
+  const stage = useRef<HTMLElement>(null);
+  const viewKey = JSON.stringify([
+    route.page,
+    route.path,
+    route.nodeId,
+    route.tool,
+    route.action,
+    route.run,
+  ]);
+  useEffect(() => {
+    const query = matchMedia(mobileNavigationQuery);
+    function update() {
+      setMobile(query.matches);
+      if (!query.matches) setNavOpen(false);
+    }
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  useLayoutEffect(() => {
+    if (mobile && navOpen) {
+      opened.current = true;
+      sidebarPanel.current?.focus({ preventScroll: true });
+      function closeOnEscape(event: KeyboardEvent) {
+        if (event.key === "Escape") setNavOpen(false);
+      }
+      window.addEventListener("keydown", closeOnEscape);
+      return () => window.removeEventListener("keydown", closeOnEscape);
+    }
+    if (opened.current && mobile)
+      navToggle.current?.focus({ preventScroll: true });
+    opened.current = false;
+  }, [mobile, navOpen]);
+  useLayoutEffect(() => {
+    const target = stage.current;
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    if (!target || motion.matches) return;
+    const style = getComputedStyle(target);
+    const animation = target.animate(
+      [
+        { opacity: 0, transform: "translateY(4px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      {
+        duration: parseFloat(style.getPropertyValue("--dur-base")),
+        easing: style.getPropertyValue("--ease-out").trim(),
+      },
+    );
+    const cancel = () => animation.cancel();
+    motion.addEventListener("change", cancel);
+    return () => {
+      motion.removeEventListener("change", cancel);
+      cancel();
+    };
+  }, [viewKey]);
   const [sidebar, setSidebar] = useState(loadSidebar);
   useEffect(() => saveSidebar(sidebar), [sidebar]);
   const [visitedFrames, setVisitedFrames] = useState<string[]>([]);
@@ -1020,15 +1090,19 @@ function Workbench({
   };
   return (
     <div className="workspace">
-      {navOpen && (
-        <button
-          type="button"
-          className="mobile-scrim"
-          aria-label={t("关闭导航菜单")}
-          onClick={() => setNavOpen(false)}
-        />
-      )}
+      <button
+        type="button"
+        className={navOpen ? "mobile-scrim is-open" : "mobile-scrim"}
+        aria-label={t("关闭导航菜单")}
+        inert={!navOpen}
+        tabIndex={-1}
+        onClick={() => setNavOpen(false)}
+      />
       <aside
+        id="workspace-sidebar"
+        ref={sidebarPanel}
+        tabIndex={-1}
+        inert={mobile && !navOpen}
         className={`sidebar ${navOpen ? "sidebar-open" : ""}`}
         aria-label={t("工作区导航")}
       >
@@ -1141,13 +1215,16 @@ function Workbench({
         </footer>
       </aside>
 
-      <div className="workbench">
+      <div className="workbench" inert={mobile && navOpen}>
         <header className="topbar">
           <div className="breadcrumb">
             <button
+              ref={navToggle}
               className="icon-button mobile-nav"
               type="button"
               aria-label={t("打开导航菜单")}
+              aria-controls="workspace-sidebar"
+              aria-expanded={navOpen}
               onClick={() => setNavOpen(!navOpen)}
             >
               <Menu />
@@ -1213,7 +1290,7 @@ function Workbench({
               aria-label={t("刷新工具目录")}
               onClick={() => void reload()}
             >
-              <RotateCw className={reloading ? "animate-spin" : ""} />
+              <RotateCw className={reloading ? "refresh-active" : ""} />
             </button>
             {showRunChrome && (
               <button
@@ -1238,6 +1315,7 @@ function Workbench({
                   : "stage"
               }
               id="content"
+              ref={stage}
             >
               {error && (
                 <div className="notice error" role="alert">
@@ -1376,7 +1454,7 @@ function Workbench({
                   </div>
                 )
               ) : !tools ? (
-                <div className="empty">{t("正在读取工具目录…")}</div>
+                <PageLoading label={t("正在读取工具目录…")} />
               ) : page === "catalog" ? (
                 <Catalog
                   key={route.nodeId ?? "all"}
@@ -1515,7 +1593,7 @@ function Workbench({
                       {renderResult(activeRun)}
                     </>
                   ) : (
-                    <div className="empty">{t("正在读取动作契约…")}</div>
+                    <PageLoading label={t("正在读取动作契约…")} />
                   )}
                 </form>
               )}
