@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   Api,
   Json,
@@ -15,6 +15,12 @@ import { errorMessage } from "./api";
 import { proxyBrowserId } from "./gateway-session";
 import { useLocale } from "./locale";
 import type { Locale } from "./locale";
+import {
+  loadPluginStyles,
+  pluginAssets,
+  watchPluginStyles,
+} from "./plugin-styles";
+import { playPageEntrance } from "./motion";
 
 export interface Contribution {
   plugin: Plugin & { ui: UiContribution };
@@ -60,6 +66,7 @@ interface MountContext {
   onThemeChange(callback: (theme: Theme) => void): () => void;
   readonly locale: Locale;
   readonly mode: Session["mode"];
+  readonly stylesManaged: boolean;
   onLocaleChange(callback: (locale: Locale) => void): () => void;
   apiResponse(
     path: string,
@@ -111,17 +118,17 @@ export function SlotMount({
   const { plugin, slot } = contribution;
   const { locale, t } = useLocale();
   const id = plugin.id;
-  const { entry_url: localEntry, mode, url } = plugin.ui;
-  const remoteBase = nodeId
-    ? `/api/v1/nodes/${encodeURIComponent(nodeId)}`
-    : undefined;
-  const entry =
-    remoteBase && localEntry?.startsWith("/api/v1/p/")
-      ? remoteBase + localEntry.slice("/api/v1".length)
-      : localEntry;
+  const { mode, url, style_target } = plugin.ui;
+  const { base, entry, styles: declaredStyles } = pluginAssets(plugin, nodeId);
+  const styleKey = JSON.stringify(declaredStyles);
+  const styles = useMemo(() => JSON.parse(styleKey) as string[], [styleKey]);
+  const bundled = style_target === "auto";
+  const isPage = slot.slot === "page";
   const exportName = slot.export ?? "mount";
   const container = useRef<HTMLDivElement>(null);
   const [failure, setFailure] = useState("");
+  const [showLoading, setShowLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const currentTheme = useRef(theme);
   const themeListeners = useRef(new Set<(theme: Theme) => void>());
   useEffect(() => {
@@ -149,12 +156,7 @@ export function SlotMount({
   useEffect(() => {
     if (mode !== "module") return;
     const host = container.current;
-    const base = `${remoteBase ?? "/api/v1"}/p/${encodeURIComponent(id)}/ui/`;
-    if (
-      !host ||
-      !entry?.startsWith(base) ||
-      !new URL(entry, location.origin).pathname.startsWith(base)
-    ) {
+    if (!host || !entry) {
       setFailure("插件入口无效");
       return;
     }
@@ -164,15 +166,24 @@ export function SlotMount({
     const themes = themeListeners.current;
     const themeSubscriptions = new Set<(theme: Theme) => void>();
     let dispose: (() => void) | undefined;
+    let stopEntrance: (() => void) | undefined;
+    const stylesDuringMount = watchPluginStyles(base, entry, owner.signal);
     const node = document.createElement("div");
     node.className = "plugin-mount";
+    node.dataset.loomPlugin = id;
+    node.dataset.ready = "false";
+    node.inert = true;
     host.replaceChildren(node);
     setFailure("");
+    setShowLoading(false);
+    const loading = isPage
+      ? window.setTimeout(() => setShowLoading(true), 120)
+      : undefined;
     void (async () => {
-      const exports = (await import(/* @vite-ignore */ entry)) as Record<
-        string,
-        unknown
-      >;
+      const [exports] = await Promise.all([
+        import(/* @vite-ignore */ entry) as Promise<Record<string, unknown>>,
+        loadPluginStyles(styles, bundled),
+      ]);
       if (owner.signal.aborted) return;
       const mount = exports[exportName];
       if (typeof mount !== "function")
@@ -182,6 +193,7 @@ export function SlotMount({
           return currentLocale.current;
         },
         mode: sessionMode,
+        stylesManaged: styles.length > 0 && !bundled,
         get theme() {
           return currentTheme.current;
         },
@@ -296,11 +308,26 @@ export function SlotMount({
         if (owner.signal.aborted) cleanup();
         else dispose = cleanup;
       }
-    })().catch((error: unknown) => {
-      if (!owner.signal.aborted) setFailure(errorMessage(error));
-    });
+      if (owner.signal.aborted) return;
+      await stylesDuringMount.ready(node.shadowRoot, bundled ? styles : []);
+      if (owner.signal.aborted) return;
+      node.dataset.ready = "true";
+      node.inert = false;
+      if (isPage) stopEntrance = playPageEntrance(node);
+    })()
+      .catch((error: unknown) => {
+        if (!owner.signal.aborted) setFailure(errorMessage(error));
+      })
+      .finally(() => {
+        clearTimeout(loading);
+        stylesDuringMount.stop();
+        if (!owner.signal.aborted) setShowLoading(false);
+      });
     return () => {
       owner.abort();
+      clearTimeout(loading);
+      stopEntrance?.();
+      stylesDuringMount.stop();
       for (const listener of subscriptions) listeners.delete(listener);
       subscriptions.clear();
       for (const listener of themeSubscriptions) themes.delete(listener);
@@ -315,17 +342,21 @@ export function SlotMount({
     };
   }, [
     api,
+    attempt,
+    base,
+    bundled,
     entry,
     exportName,
     id,
+    isPage,
     mode,
     nodeId,
-    remoteBase,
     navigate,
     notify,
     onInvoke,
     payload,
     sessionMode,
+    styles,
   ]);
 
   const remote = extensionUrl(url);
@@ -355,10 +386,23 @@ export function SlotMount({
       }
     >
       <div className="plugin-slot-content" ref={container} />
+      {showLoading && !failure && (
+        <div className="plugin-slot-loading" role="status">
+          <span className="lm-skeleton" aria-hidden="true" />
+          {t("正在加载插件界面…")}
+        </div>
+      )}
       {failure && (
-        <span className="muted" role="status">
+        <div className="plugin-slot-loading" role="status">
           {t(slot.label)} · {t(failure)}
-        </span>
+          <button
+            type="button"
+            className="lm-btn lm-btn-sm"
+            onClick={() => setAttempt((value) => value + 1)}
+          >
+            {t("重试")}
+          </button>
+        </div>
       )}
     </div>
   );

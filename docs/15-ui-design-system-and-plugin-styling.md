@@ -71,12 +71,13 @@
 | Token | 值 | 用途 |
 | --- | --- | --- |
 | `--ease-out` | `cubic-bezier(0.16, 1, 0.3, 1)` | 视图、弹窗、抽屉、KPI |
-| `--ease-out-snappy` | `cubic-bezier(0.22, 1, 0.36, 1)` | 焦点、开关、悬停、按压和折叠箭头 |
-| `--dur-fast` / `--dur-base` | 120ms / 180ms | 控件与菜单 / 导航与视图 |
-| `--dur-panel` / `--dur-slow` | 240ms / 320ms | 面板与遮罩 / 指标变化 |
+| `--ease-out-snappy` | `cubic-bezier(0.2, 0.9, 0.3, 1)` | 焦点、开关、悬停和折叠箭头 |
+| `--dur-press` / `--dur-fast` | 120ms / 150ms | 按压 / 控件反馈 |
+| `--dur-pop` / `--dur-base` | 220ms / 240ms | 菜单浮层 / 侧栏和 Tab |
+| `--dur-panel` / `--dur-slow` | 300ms / 420ms | 路由、插件、抽屉与弹窗 / 指标变化 |
 | `--control-transition` | `var(--dur-fast) var(--ease-out-snappy)` | 指定需要过渡的属性 |
 
-- 使用 `.lm-enter` 做视图淡入微升，使用 `.lm-pop-in` 做菜单和浮层入场。只在实际切换、打开或出现新消息时触发。后台轮询、原位置数据替换和历史消息阅读不重新触发入场。
+- 路由和插件就绪时从 10px 淡入，Tab 内容从 8px 淡入。`.lm-enter` 用于内容入场，`.lm-pop-in` 用于菜单和浮层。保留正在过渡的 Tab 容器来替换数据。后台轮询、原位置数据替换和历史消息阅读不重新触发入场。
 - 原生 `dialog` 与遮罩由宿主提供入场动效。标准弹窗使用 `.lm-dialog`。保留原生焦点处理。
 - 行与控件过渡优先使用 `transform`、`opacity` 及颜色／阴影。布局过渡仅用于分组折叠、执行日志高度和数值进度。加载状态使用带状态文字的 `.lm-skeleton`。
 - `prefers-reduced-motion: reduce` 关闭 CSS 动画与过渡。用 Web Animations API 驱动局部指标时也读取这个偏好。焦点、当前项和状态仍需有静态样式。
@@ -161,6 +162,12 @@
 ---
 
 ## 四、两类插件布局与 CSS 隔离契约（Standard vs Full）
+
+模块插件可以在 `ui.styles` 按顺序声明相对 `ui.dir` 的 CSS 文件。未声明时，宿主优先发现 `style.css`，也识别打包目录的 `styles.css`。空数组可关闭自动发现。Manifest 下发带包指纹的 `style_urls`，远程节点的样式请求通过对应节点代理。
+
+宿主并行加载入口和 CSS，样式就绪后才显示插件。超过 120ms 时显示加载占位。样式错误或超时会显示重试入口。宿主按 URL 复用样式，在插件停用或包指纹更换时回收旧链接。
+
+标准插件使用宿主给出的 `[data-loom-plugin="<id>"]` 作为样式作用域，可以用 CSS `@scope` 声明。宿主管理 CSS 时 `sdk.stylesManaged` 为真。全画布应用可以在开放的 Shadow DOM 内保留自己的样式，宿主会等待该样式，一般打包样式留在对应的 Shadow DOM 中。
 
 在 `specs/plugin.schema.json` 与 `control-plane/src/kernel/types.ts` 的 `UiSlot` 中新增可选字段 `layout?: "standard" | "full"`（默认 `"standard"`），同时在 `MountContext` 中暴露 `readonly theme: "dark" | "light"` 与 `onThemeChange(cb)`：
 

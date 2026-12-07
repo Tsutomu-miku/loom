@@ -31,7 +31,7 @@ import type { Store } from "../store.js";
 import { toolRunner } from "../plugins/core-tool-runner.js";
 import { workbenchSlots } from "../plugins/core-workbench.js";
 import { nativePlugins } from "../plugins/native.js";
-import { contained, packageTranslations } from "./files.js";
+import { contained, packageTranslations, pluginStyles } from "./files.js";
 import { ContributionRegistry } from "./registry.js";
 import type { PluginEntry } from "./registry.js";
 import { pluginPathSegment } from "./types.js";
@@ -506,6 +506,8 @@ export class Kernel {
         const group = entry.pack_id
           ? this.packs.get(entry.pack_id)?.manifest?.ui_group
           : undefined;
+        const assetUrl = (file: string) =>
+          `/api/v1/p/${entry.id}/ui/${file.replace(/^\.\//, "").split("/").map(encodeURIComponent).join("/")}?v=${entry.revision ?? this.revision}`;
         return {
           id: entry.id,
           name: entry.name,
@@ -532,7 +534,11 @@ export class Kernel {
                     group: slot.group ?? group?.label,
                   })),
                   ...(ui.mode === "module" && {
-                    entry_url: `/api/v1/p/${entry.id}/ui/${ui.entry?.replace(/^\.\//, "").split("/").map(encodeURIComponent).join("/")}?v=${this.revision}`,
+                    entry_url: assetUrl(ui.entry!),
+                    style_urls: entry.uiStyles?.names.map(assetUrl) ?? [],
+                    ...(entry.uiStyles?.bundled && {
+                      style_target: "auto" as const,
+                    }),
                   }),
                 }
               : live?.slots.length
@@ -857,6 +863,11 @@ export class Kernel {
             const file = contained(root, manifest.ui.entry!, "file");
             if (!/\.m?js$/.test(file))
               throw new Error("UI entry must be an ESM JavaScript file");
+            entry.uiStyles = pluginStyles(
+              root,
+              manifest.ui.entry!,
+              manifest.ui.styles,
+            );
           }
           if (
             (manifest.ui?.mode === "embed" || manifest.ui?.mode === "link") &&

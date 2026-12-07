@@ -95,6 +95,8 @@ export const english: Record<string, string> = {
     "Move existing Pack plugins and preserve their data and settings",
   返回: "Back",
   "处理中…": "Working…",
+  "正在加载插件界面…": "Loading plugin UI…",
+  插件样式加载失败: "Plugin styles could not load",
   安装所选: "Install selected",
   解析来源: "Inspect source",
   安装示例: "Installation examples",

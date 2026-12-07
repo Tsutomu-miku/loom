@@ -57,7 +57,7 @@ test(
     assert.equal(await drawer.getAttribute("inert"), "");
     await trigger.click();
     assert.equal(await trigger.getAttribute("aria-expanded"), "true");
-    assert.match(await duration(drawer), /0.24s/);
+    assert.match(await duration(drawer), /0.3s/);
     assert.equal(await page.locator(".workbench").getAttribute("inert"), "");
     assert.equal(
       await drawer.evaluate((node) => node === document.activeElement),
@@ -95,7 +95,7 @@ test(
       .click({ position: { x: 10, y: 10 } });
     const terminal = page.locator(".terminal");
     await page.locator(".terminal-collapse").click();
-    assert.equal(await duration(terminal), "0.24s");
+    assert.equal(await duration(terminal), "0.3s");
     await page.waitForFunction(
       () =>
         getComputedStyle(document.querySelector(".terminal")).height === "33px",
@@ -110,7 +110,7 @@ test(
     await dialog.waitFor();
     assert.equal(
       await dialog.evaluate((node) => getComputedStyle(node).animationDuration),
-      "0.24s",
+      "0.3s",
     );
     assert.equal(
       await dialog.evaluate(

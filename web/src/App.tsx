@@ -89,6 +89,8 @@ import {
 } from "./panels";
 import { Approvals, Catalog, Runs } from "./views";
 import { CommandPalette, ConfirmDialog } from "./dialogs";
+import { playPageEntrance } from "./motion";
+import { preloadPluginStyles, syncPluginStyles } from "./plugin-styles";
 import type { Command } from "./dialogs";
 
 type Page =
@@ -284,6 +286,8 @@ function Workbench({
   const navToggle = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
   const stage = useRef<HTMLElement>(null);
+  const sidebarScroll = useRef<HTMLDivElement>(null);
+  const sidebarIndicator = useRef<HTMLSpanElement>(null);
   const viewKey = JSON.stringify([
     route.page,
     route.path,
@@ -315,28 +319,6 @@ function Workbench({
       navToggle.current?.focus({ preventScroll: true });
     opened.current = false;
   }, [mobile, navOpen]);
-  useLayoutEffect(() => {
-    const target = stage.current;
-    const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    if (!target || motion.matches) return;
-    const style = getComputedStyle(target);
-    const animation = target.animate(
-      [
-        { opacity: 0, transform: "translateY(4px)" },
-        { opacity: 1, transform: "none" },
-      ],
-      {
-        duration: parseFloat(style.getPropertyValue("--dur-base")),
-        easing: style.getPropertyValue("--ease-out").trim(),
-      },
-    );
-    const cancel = () => animation.cancel();
-    motion.addEventListener("change", cancel);
-    return () => {
-      motion.removeEventListener("change", cancel);
-      cancel();
-    };
-  }, [viewKey]);
   const [sidebar, setSidebar] = useState(loadSidebar);
   useEffect(() => saveSidebar(sidebar), [sidebar]);
   const [visitedFrames, setVisitedFrames] = useState<string[]>([]);
@@ -791,6 +773,42 @@ function Workbench({
         ? t("申请执行（需确认）")
         : [t("执行"), actionLabel].filter(Boolean).join(" · ");
   const extensionPage = pages.find(({ slot }) => slot.route === route.path);
+  const awaitsPlugin =
+    route.page === "home" ||
+    (page === "extension" &&
+      (!activeManifest || extensionPage?.plugin.ui.mode === "module"));
+  useLayoutEffect(() => {
+    if (stage.current && !awaitsPlugin) return playPageEntrance(stage.current);
+  }, [viewKey, awaitsPlugin]);
+  useEffect(() => {
+    if (manifest) syncPluginStyles(manifest, remoteManifests);
+  }, [manifest, remoteManifests]);
+  useEffect(() => manifest && preloadPluginStyles(manifest), [manifest]);
+  useLayoutEffect(() => {
+    const scroll = sidebarScroll.current;
+    const marker = sidebarIndicator.current;
+    if (!scroll || !marker) return;
+    function position() {
+      if (!scroll || !marker) return;
+      const current = [
+        ...scroll.querySelectorAll<HTMLAnchorElement>(
+          '.nav-row[aria-current="page"]',
+        ),
+      ].find(
+        (row) =>
+          !row.closest("[inert]") && row.getBoundingClientRect().height > 0,
+      );
+      marker.toggleAttribute("data-visible", Boolean(current));
+      if (!current) return;
+      const rect = current.getBoundingClientRect();
+      marker.style.transform = `translateY(${rect.top - scroll.getBoundingClientRect().top + scroll.scrollTop + (rect.height - 19) / 2}px)`;
+    }
+    position();
+    const measure = new ResizeObserver(position);
+    measure.observe(scroll);
+    for (const child of scroll.children) measure.observe(child);
+    return () => measure.disconnect();
+  }, [viewKey, sidebar, navOpen, mobile, manifest, remoteManifests, tools]);
   const frameUrl = (entry: Contribution | undefined) => {
     const url = entry?.plugin.ui.url;
     return entry?.plugin.builtin &&
@@ -1158,7 +1176,12 @@ function Workbench({
           <Search size={14} /> <span>{t("搜索或执行")}</span>
           <kbd>{mod}K</kbd>
         </button>
-        <div className="sidebar-scroll">
+        <div className="sidebar-scroll" ref={sidebarScroll}>
+          <span
+            className="sidebar-indicator"
+            ref={sidebarIndicator}
+            aria-hidden="true"
+          />
           {favorites.length > 0 && (
             <nav className="sidebar-favorites" aria-label={t("常用")}>
               <h2 className="eyebrow">{t("常用")}</h2>

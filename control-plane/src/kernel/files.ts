@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, join } from "node:path/posix";
 
 export function contained(
   root: string,
@@ -40,4 +41,36 @@ export function packageTranslations(directory: string) {
   } catch {
     // A missing or invalid optional dictionary leaves the manifest text available.
   }
+}
+
+export function pluginStyles(root: string, entry: string, explicit?: string[]) {
+  if (explicit) {
+    const names = [
+      ...new Set(explicit.map((name) => name.replace(/^\.\//, ""))),
+    ];
+    for (const name of names) {
+      if (
+        !name.endsWith(".css") ||
+        name.includes("%") ||
+        !contained(root, name, "file").endsWith(".css")
+      )
+        throw new Error("UI stylesheet must be a CSS file");
+    }
+    return { names, bundled: false };
+  }
+  for (const name of new Set([
+    "style.css",
+    join(dirname(entry), "styles.css"),
+    "dist/styles.css",
+    "styles.css",
+  ])) {
+    try {
+      const file = contained(root, name, "file");
+      if (file.endsWith(".css"))
+        return { names: [name], bundled: name !== "style.css" };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return { names: [], bundled: false };
 }

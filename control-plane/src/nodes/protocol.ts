@@ -159,6 +159,8 @@ const manifest = z.object({
           mode: z.enum(["module", "link", "embed", "none"]),
           slots: z.array(slot).max(128),
           entry_url: text.optional(),
+          style_urls: z.array(text).max(16).optional(),
+          style_target: z.literal("auto").optional(),
           url: text.optional(),
         }),
       }),

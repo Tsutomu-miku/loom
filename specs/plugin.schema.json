@@ -101,6 +101,13 @@
           "default": "ui",
           "description": "Relative directory containing static UI assets (strictly sandboxed against path traversal)."
         },
+        "styles": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "description": "Ordered document stylesheets relative to ui.dir. An empty list opts out of convention-based discovery."
+        },
         "url": {
           "type": "string",
           "minLength": 1,

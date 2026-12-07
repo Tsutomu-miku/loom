@@ -20,6 +20,8 @@ export interface UiSlot {
 export interface UiContribution {
   mode: "none" | "module" | "link" | "embed";
   entry_url?: string;
+  style_urls?: string[];
+  style_target?: "auto";
   url?: string;
   slots: UiSlot[];
 }
