@@ -119,7 +119,7 @@
     border-color var(--control-transition),
     color var(--control-transition),
     box-shadow var(--control-transition),
-    transform var(--control-transition);
+    transform var(--dur-press) var(--ease-out);
 }
 
 .lm-btn:not(:disabled):hover {
@@ -128,7 +128,7 @@
 }
 
 .lm-btn:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 .lm-btn:disabled {
@@ -693,12 +693,12 @@ select.lm-select:not([multiple], [size]:not([size="1"])) {
   animation: lm-enter var(--dur-base) var(--ease-out);
 }
 .lm-pop-in {
-  animation: lm-pop-in var(--dur-fast) var(--ease-out);
+  animation: lm-pop-in var(--dur-pop) var(--ease-out);
 }
 @keyframes lm-enter {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -708,7 +708,7 @@ select.lm-select:not([multiple], [size]:not([size="1"])) {
 @keyframes lm-pop-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.985);
+    transform: translateY(-8px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -721,7 +721,7 @@ select.lm-select:not([multiple], [size]:not([size="1"])) {
   min-block-size: 0.85em;
   border-radius: var(--radius-sm);
   background: var(--bg-selected);
-  animation: lm-skeleton calc(var(--dur-slow) * 4) var(--ease-out) 3;
+  animation: lm-skeleton calc(var(--dur-slow) * 3) var(--ease-out) 3;
 }
 @keyframes lm-skeleton {
   50% {
@@ -739,7 +739,7 @@ select.lm-select:not([multiple], [size]:not([size="1"])) {
   border: 1px solid currentColor;
   border-radius: 50%;
   opacity: 0;
-  animation: lm-status-pulse calc(var(--dur-slow) * 5) var(--ease-out) 3;
+  animation: lm-status-pulse calc(var(--dur-slow) * 3) var(--ease-out) 3;
   pointer-events: none;
 }
 @keyframes lm-status-pulse {

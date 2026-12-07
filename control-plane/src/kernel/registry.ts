@@ -40,6 +40,7 @@ export interface PluginEntry {
   translations?: { en: Record<string, string> };
   legacy?: { version?: string; actions: string[] };
   revision?: string;
+  uiStyles?: { names: string[]; bundled: boolean };
   config: JsonObject;
 }
 

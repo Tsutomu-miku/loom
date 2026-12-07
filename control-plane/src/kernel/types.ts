@@ -42,6 +42,7 @@ export interface PluginManifest {
     mode: "none" | "module" | "link" | "embed";
     dir?: string;
     entry?: string;
+    styles?: string[];
     url?: string;
     slots?: UiSlot[];
   };

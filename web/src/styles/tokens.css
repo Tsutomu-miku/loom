@@ -18,11 +18,13 @@
   --control-h-sm: 26px;
   --lm-page-max-width: initial;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-out-snappy: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur-fast: 120ms;
-  --dur-base: 180ms;
-  --dur-panel: 240ms;
-  --dur-slow: 320ms;
+  --ease-out-snappy: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --dur-press: 120ms;
+  --dur-fast: 150ms;
+  --dur-pop: 220ms;
+  --dur-base: 240ms;
+  --dur-panel: 300ms;
+  --dur-slow: 420ms;
   --control-transition: var(--dur-fast) var(--ease-out-snappy);
   --qr-paper: white;
   --qr-ink: black;
@@ -172,7 +174,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --dur-press: 0ms;
     --dur-fast: 0ms;
+    --dur-pop: 0ms;
     --dur-base: 0ms;
     --dur-panel: 0ms;
     --dur-slow: 0ms;

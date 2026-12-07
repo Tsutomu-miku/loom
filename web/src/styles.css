@@ -268,6 +268,7 @@ kbd {
   flex: 1;
 }
 .sidebar-scroll {
+  position: relative;
   padding: 4px 8px;
   min-height: 0;
   overflow: auto;
@@ -298,7 +299,7 @@ kbd {
   color: var(--text-primary);
 }
 .sidebar-group-toggle svg {
-  transition: transform var(--dur-base) var(--ease-out-snappy);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 .sidebar-group-toggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
@@ -400,23 +401,23 @@ kbd {
   color: var(--text-primary);
   font-weight: 550;
 }
-.nav-row::before {
-  content: "";
+.sidebar-indicator {
   position: absolute;
-  inset-block: 6px;
-  inset-inline-start: 0;
+  inset-block-start: 0;
+  inset-inline-start: 8px;
   width: 2.5px;
+  height: 19px;
+  z-index: 1;
+  pointer-events: none;
   border-radius: 2px;
   background: var(--brand-primary);
   opacity: 0;
-  transform: scaleY(0.55);
   transition:
-    transform var(--control-transition),
-    opacity var(--control-transition);
+    transform var(--dur-base) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out);
 }
-.nav-row[aria-current="page"]::before {
+.sidebar-indicator[data-visible] {
   opacity: 1;
-  transform: none;
 }
 .nav-row[aria-current="page"] > svg {
   color: var(--brand-fg);
@@ -570,7 +571,7 @@ kbd {
     border-color var(--control-transition),
     color var(--control-transition),
     box-shadow var(--control-transition),
-    transform var(--control-transition);
+    transform var(--dur-press) var(--ease-out);
 }
 .icon-button {
   width: var(--control-h);
@@ -599,7 +600,7 @@ kbd {
   border-color: color-mix(in srgb, var(--text-muted) 46%, var(--border-strong));
 }
 :is(.button, .icon-button, .primary):active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 .primary {
   background: var(--btn-primary-bg);
@@ -642,6 +643,33 @@ kbd {
 }
 .stage > .plugin-slot:not(.plugin-slot--full) {
   --lm-page-layout-max-width: 1760px;
+}
+.plugin-slot {
+  position: relative;
+}
+.plugin-mount[data-ready="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.plugin-mount[data-ready="false"] :is(dialog, [popover]) {
+  visibility: hidden !important;
+}
+.plugin-slot-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+.stage .plugin-slot-loading {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  justify-items: start;
+  padding: 16px;
+  max-width: min(360px, 100%);
+}
+.plugin-slot-loading .lm-skeleton {
+  width: min(160px, 100%);
 }
 .stage.stage--full {
   padding: 0;
@@ -1024,7 +1052,7 @@ td .mono {
 @keyframes inspector-enter {
   from {
     opacity: 0;
-    transform: translateX(10px);
+    transform: translateX(20px);
   }
   to {
     opacity: 1;
@@ -1430,7 +1458,7 @@ td .mono {
 @keyframes toast-appear {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(14px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -1461,7 +1489,7 @@ dialog::backdrop {
 @keyframes dialog-enter {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    transform: translateY(12px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -1660,8 +1688,17 @@ dialog::backdrop {
     padding: 0 6px;
     gap: 4px;
   }
-  .breadcrumbs {
+  .breadcrumb,
+  .top-actions {
     gap: 4px;
+  }
+  .breadcrumb .mobile-nav {
+    flex: 0 0 auto;
+  }
+  .breadcrumb .crumb-button {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .breadcrumb strong,
   .breadcrumb > svg,
