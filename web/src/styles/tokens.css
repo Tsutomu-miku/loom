@@ -16,7 +16,14 @@
   --radius-xl: 10px;
   --control-h: 30px;
   --control-h-sm: 26px;
-  --control-transition: 140ms ease;
+  --lm-page-max-width: initial;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-panel: 240ms;
+  --dur-slow: 320ms;
+  --control-transition: var(--dur-fast) var(--ease-out-snappy);
   --qr-paper: white;
   --qr-ink: black;
   --log-fg: #fafafa;
@@ -65,9 +72,19 @@
   --chart-secondary: #5ba4e6;
   --chart-tertiary: #34d399;
   --shadow-card:
-    inset 0 1px rgba(255, 255, 255, 0.026), 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-elevated: 0 8px 22px rgba(0, 0, 0, 0.34);
-  --shadow-dialog: 0 20px 70px rgba(0, 0, 0, 0.56);
+    inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 2px rgba(0, 0, 0, 0.24),
+    0 6px 16px rgba(0, 0, 0, 0.15);
+  --shadow-elevated:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 3px 7px rgba(0, 0, 0, 0.28),
+    0 12px 32px rgba(0, 0, 0, 0.36);
+  --shadow-dialog:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 5px 14px rgba(0, 0, 0, 0.26),
+    0 22px 70px rgba(0, 0, 0, 0.54);
+  --shadow-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 5px rgba(240, 123, 40, 0.19);
+  --shadow-topbar:
+    inset 0 1px 0 rgba(255, 255, 255, 0.028), 0 1px 4px rgba(0, 0, 0, 0.2);
+  --scrollbar-thumb: rgba(185, 185, 198, 0.32);
 
   /* Focus Ring */
   --accent-focus: var(--brand-primary);
@@ -121,9 +138,18 @@
   --chart-secondary: #2563eb;
   --chart-tertiary: #047857;
   --shadow-card:
-    0 1px 2px rgba(15, 15, 18, 0.05), 0 1px 1px rgba(15, 15, 18, 0.03);
-  --shadow-elevated: 0 6px 22px rgba(15, 15, 18, 0.11);
-  --shadow-dialog: 0 20px 70px rgba(15, 15, 18, 0.2);
+    inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 1px 2px rgba(15, 15, 18, 0.045),
+    0 5px 14px rgba(15, 15, 18, 0.045);
+  --shadow-elevated:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 5px rgba(15, 15, 18, 0.07),
+    0 10px 28px rgba(15, 15, 18, 0.12);
+  --shadow-dialog:
+    inset 0 1px 0 white, 0 5px 12px rgba(15, 15, 18, 0.075),
+    0 22px 65px rgba(15, 15, 18, 0.2);
+  --shadow-primary:
+    inset 0 1px 0 rgba(255, 255, 255, 0.19), 0 2px 4px rgba(184, 68, 24, 0.2);
+  --shadow-topbar: inset 0 1px 0 white, 0 1px 4px rgba(15, 15, 18, 0.055);
+  --scrollbar-thumb: rgba(76, 76, 84, 0.38);
 
   --accent-focus: #d95826;
 
@@ -142,4 +168,13 @@
   --status-info: #0284c7;
   --status-info-bg: rgba(2, 132, 199, 0.1);
   --status-info-fg: #036085;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-panel: 0ms;
+    --dur-slow: 0ms;
+  }
 }

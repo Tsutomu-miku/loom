@@ -44,7 +44,7 @@ export function Badge({ value }: { value: string }) {
   const tone = Object.hasOwn(labels, value) ? labels[value]![0] : "neutral";
   return (
     <span className={`badge ${tone}`}>
-      <span className="dot" />
+      <span className={value === "running" ? "dot lm-status-live" : "dot"} />
       {statusLabel(value, t)}
     </span>
   );
@@ -528,7 +528,7 @@ export function LogDrawer({
           <strong>{t("执行日志")}</strong>
           {streaming && run?.status !== "pending_approval" ? (
             <span className="terminal-state">
-              <span className="dot" />
+              <span className="dot lm-status-live" />
               {t(
                 streaming === "Reconnecting"
                   ? "断线重连"
@@ -604,15 +604,16 @@ export function LogDrawer({
             {size === "expanded" ? <Minimize2 /> : <Maximize2 />}
           </button>
           <button
-            className="icon-button tight"
+            className="icon-button tight terminal-collapse"
             type="button"
             title={t(size === "collapsed" ? "显示日志" : "折叠日志")}
             aria-label={t(size === "collapsed" ? "显示日志" : "折叠日志")}
+            aria-expanded={size !== "collapsed"}
             onClick={() =>
               setSize(size === "collapsed" ? "normal" : "collapsed")
             }
           >
-            <ChevronDown className={size === "collapsed" ? "rotate-180" : ""} />
+            <ChevronDown />
           </button>
         </div>
       </div>

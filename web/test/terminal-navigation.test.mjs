@@ -51,6 +51,14 @@ test(
     }, admin);
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
+    async function navigateTo(path) {
+      const link = page.locator(`aside a[href="${path}"]`).first();
+      const collapsed = link
+        .locator("xpath=ancestor::nav")
+        .locator('.sidebar-group-toggle[aria-expanded="false"]');
+      if (await collapsed.count()) await collapsed.click();
+      await link.click();
+    }
     const violations = [];
     page.on("console", (message) => {
       if (
@@ -88,7 +96,7 @@ test(
       `while [ ! -f ${quotedRelease} ]; do sleep 0.1; done; printf 'qa-keep-%s\\n' done`,
     );
     await page.keyboard.press("Enter");
-    await page.locator('a[href="/plugins"]').first().click();
+    await navigateTo("/plugins");
     await page.waitForURL(origin + "/plugins");
     await page.locator(frameSelector).waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "切换深浅主题" }).click();
@@ -101,7 +109,7 @@ test(
     await writeFile(release, "");
     await completed;
     assert.equal(socket.isClosed(), false);
-    await page.locator('a[href="/terminal"]').first().click();
+    await navigateTo("/terminal");
     await page.locator(frameSelector).waitFor({ state: "visible" });
     await frame.getByText("Connected", { exact: true }).waitFor();
     assert.equal(

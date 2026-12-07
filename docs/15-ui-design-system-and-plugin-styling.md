@@ -55,15 +55,32 @@
 | `--chart-primary` | `var(--brand-primary)` | `var(--brand-fg)` | 主图表序列（暖橙） |
 | `--chart-secondary` | `#5ba4e6` | `#2563eb` | 次要图表序列（青蓝） |
 | `--chart-tertiary` | `#34d399` | `#047857` | 补充图表序列（青绿） |
-| `--shadow-card` | `inset 0 1px rgba(255, 255, 255, 0.026), 0 1px 3px rgba(0, 0, 0, 0.3)` | `0 1px 2px rgba(15, 15, 18, 0.05), 0 1px 1px rgba(15, 15, 18, 0.03)` | 卡片微阴影 |
-| `--shadow-elevated` | `0 8px 22px rgba(0, 0, 0, 0.34)` | `0 6px 22px rgba(15, 15, 18, 0.11)` | 浮层与 Toast 阴影 |
-| `--shadow-dialog` | `0 20px 70px rgba(0, 0, 0, 0.56)` | `0 20px 70px rgba(15, 15, 18, 0.2)` | 模态弹窗阴影 |
+| `--shadow-card` | 细内高光和两层暗影 | 发丝高光和两层环境投影 | 卡片与选中分段 |
+| `--shadow-elevated` / `--shadow-dialog` | 深色叠层阴影 | 低饱和叠层阴影 | 浮层、Toast 与弹窗 |
+| `--shadow-primary` | 暖橙投影与内高光 | 赤陶投影与内高光 | 主按钮 |
+| `--shadow-topbar` / `--scrollbar-thumb` | 深色顶栏描边与滚动滑块 | 浅色顶栏描边与滚动滑块 | 宿主外壳与滚动容器 |
 | `--status-ok` / `-bg` / `-fg` | `#22c55e` / `rgba(34, 197, 94, 0.1)` / `#4ade80` | `#16a34a` / `rgba(22, 163, 74, 0.1)` / `#15803d` | 成功 |
 | `--status-warn` / `-bg` / `-fg` | `#eab308` / `rgba(234, 179, 8, 0.11)` / `#facc15` | `#d97706` / `rgba(217, 119, 6, 0.1)` / `#b45309` | 警告 |
 | `--status-danger` / `-bg` / `-fg` | `#ef4444` / `rgba(239, 68, 68, 0.11)` / `#f87171` | `#dc2626` / `rgba(220, 38, 38, 0.1)` / `#b91c1c` | 错误 |
 | `--status-info` / `-bg` / `-fg` | `#38bdf8` / `rgba(56, 189, 248, 0.12)` / `#7dd3fc` | `#0284c7` / `rgba(2, 132, 199, 0.1)` / `#036085` | 信息 |
 
-主按钮使用配套的三个 `--btn-primary-*` 变量。浅色主按钮使用较深的赤陶底与白字，暗色使用暖橙底与深色文字。两组文字都达到 4.5:1 的最低对比度。图表可用颜色区分序列，同时保留文本标签或线型。控件可用 `--control-transition`（140ms）统一动效，在 `prefers-reduced-motion: reduce` 时关闭过渡。
+主按钮使用配套的三个 `--btn-primary-*` 变量。浅色主按钮使用较深的赤陶底与白字，暗色使用暖橙底与深色文字。两组文字都达到 4.5:1 的最低对比度。图表可用颜色区分序列，同时保留文本标签或线型。
+
+### 动效 Token
+
+| Token | 值 | 用途 |
+| --- | --- | --- |
+| `--ease-out` | `cubic-bezier(0.16, 1, 0.3, 1)` | 视图、弹窗、抽屉、KPI |
+| `--ease-out-snappy` | `cubic-bezier(0.22, 1, 0.36, 1)` | 焦点、开关、悬停、按压和折叠箭头 |
+| `--dur-fast` / `--dur-base` | 120ms / 180ms | 控件与菜单 / 导航与视图 |
+| `--dur-panel` / `--dur-slow` | 240ms / 320ms | 面板与遮罩 / 指标变化 |
+| `--control-transition` | `var(--dur-fast) var(--ease-out-snappy)` | 指定需要过渡的属性 |
+
+- 使用 `.lm-enter` 做视图淡入微升，使用 `.lm-pop-in` 做菜单和浮层入场。只在实际切换、打开或出现新消息时触发。后台轮询、原位置数据替换和历史消息阅读不重新触发入场。
+- 原生 `dialog` 与遮罩由宿主提供入场动效。标准弹窗使用 `.lm-dialog`。保留原生焦点处理。
+- 行与控件过渡优先使用 `transform`、`opacity` 及颜色／阴影。布局过渡仅用于分组折叠、执行日志高度和数值进度。加载状态使用带状态文字的 `.lm-skeleton`。
+- `prefers-reduced-motion: reduce` 关闭 CSS 动画与过渡。用 Web Animations API 驱动局部指标时也读取这个偏好。焦点、当前项和状态仍需有静态样式。
+- 并排检出两仓时，在插件仓执行 `npm run check:styles -- ../loom/web/src` 校验宿主和插件的 CSS 变量及动效契约。
 
 ### 2.2 排版、间距与圆角 Token（像素级统一）
 
@@ -135,7 +152,7 @@
 
 ### 3.5 统一弹窗原语（`.lm-dialog`）
 无论宿主弹窗还是插件 `<dialog>`，统一三段式结构与视觉：
-- 宽度：`width: min(500px, calc(100vw - 32px));`（宽弹窗 `.lm-dialog--lg` 为 `min(640px, ...)`），`margin: auto; padding: 0; border-radius: var(--radius-xl); border: 1px solid var(--border-strong); background: var(--bg-elevated); color: var(--text-primary); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);`
+- 宽度：`width: min(500px, calc(100vw - 32px));`（宽弹窗 `.lm-dialog--lg` 为 `min(640px, ...)`），`margin: auto; padding: 0; border-radius: var(--radius-xl); border: 1px solid var(--border-strong); background: var(--bg-elevated); color: var(--text-primary); box-shadow: var(--shadow-dialog);`
 - `::backdrop`：`background: var(--bg-scrim); backdrop-filter: blur(2px);`
 - **`.lm-dialog-head`**：`padding: 13px 16px; border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between;`（标题 `14px font-weight: 600`，右侧用 `26×26px` 轻量关闭图标按钮 `×`，不再放生硬的方形“关闭”大按钮）
 - **`.lm-dialog-body`**：`padding: 16px; display: grid; gap: 12px; max-height: 70vh; overflow-y: auto;`
