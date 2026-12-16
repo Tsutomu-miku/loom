@@ -540,8 +540,18 @@ function Workbench({
     showRunChrome && (inspectorPreferences[page] ?? window.innerWidth >= 1024);
   const setInspector = (open: boolean) =>
     setInspectorPreferences((settings) => ({ ...settings, [page]: open }));
-  const activeApproval =
-    approvalRows.find((run) => run.run_id === selected?.id) ?? approvalRows[0];
+  // undefined selects once on entry. A removed request requires an explicit new selection.
+  const [approvalId, setApprovalId] = useState<string | null>();
+  useEffect(() => {
+    if (page !== "approvals") setApprovalId(undefined);
+    else if (approvalId === undefined) setApprovalId(approvalRows[0]?.run_id);
+    else if (
+      approvalId &&
+      !approvalRows.some((row) => row.run_id === approvalId)
+    )
+      setApprovalId(null);
+  }, [approvalId, approvalRows, page]);
+  const activeApproval = approvalRows.find((run) => run.run_id === approvalId);
   const inspected =
     page === "runner"
       ? runnerSelection &&
@@ -1524,7 +1534,8 @@ function Workbench({
                   runs={approvalRows}
                   current={activeApproval?.run_id}
                   busy={busy}
-                  onSelect={selectRun}
+                  nodes={nodes}
+                  onSelect={(run) => setApprovalId(run.run_id)}
                   onDecide={(run, decision) => void decide(run, decision)}
                 />
               ) : !tool || !action ? (
