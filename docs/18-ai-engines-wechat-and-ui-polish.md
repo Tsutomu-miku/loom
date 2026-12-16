@@ -59,6 +59,12 @@ export interface EngineRunRequest {
   nativeSessionId?: string | null;
   mcpBridge?: McpBridgeConfig;     // 由调用方通过 ctx.createMcpBridge() 传入
   sandbox?: "read-only" | "workspace-write";
+  // 仅限本机引擎。一次回调对应一条命令，只有明确返回 true 才允许执行。
+  // 包含需脱敏内容、请求被取消或该轮已经结束时拒绝。远端总线不转发此回调。
+  onCommandApproval?(
+    request: { command: string; cwd: string },
+    signal: AbortSignal,
+  ): boolean | Promise<boolean>;
   signal: AbortSignal;
 }
 

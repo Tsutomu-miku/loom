@@ -465,12 +465,14 @@ export function Runs({
 }
 
 export function Approvals({
+  nodes,
   runs,
   current,
   busy,
   onSelect,
   onDecide,
 }: {
+  nodes: Device[];
   runs: Run[];
   current?: string;
   busy: boolean;
@@ -478,14 +480,22 @@ export function Approvals({
   onDecide: (run: Run, decision: "approve" | "reject") => void;
 }) {
   const { t, locale } = useLocale();
-  const pending = runs.find((run) => run.run_id === current) ?? runs[0];
+  const pending = runs.find((run) => run.run_id === current);
+  function device(run: Run) {
+    const id = run.node_id || "local";
+    const name =
+      run.node_name ||
+      nodes.find((node) => node.id === id)?.name ||
+      (id === "local" ? t("本机") : id);
+    return name === id ? id : name + " · " + id;
+  }
   return (
     <>
       <div className="view-head">
         <h1>{t("审批队列")}</h1>
         <p>{t("审阅等待管理员确认的执行请求。")}</p>
       </div>
-      {pending ? (
+      {runs.length ? (
         <div className="approval-grid">
           <ul className="records" aria-label={t("待审批的运行")}>
             {runs.map((run) => (
@@ -493,61 +503,72 @@ export function Approvals({
                 <button
                   type="button"
                   className="approval-row"
-                  aria-pressed={pending.run_id === run.run_id}
+                  aria-pressed={pending?.run_id === run.run_id}
                   onClick={() => onSelect(run)}
                 >
                   <strong className="mono">{run.action}</strong>
                   <span>
                     <Tag>{run.actor}</Tag>
+                    <Tag>{device(run)}</Tag>
                     <span>{since(run.created_at, locale)}</span>
                   </span>
                 </button>
               </li>
             ))}
           </ul>
-          <section className="approval-detail" aria-label={t("审批详情")}>
-            <header>
-              <ShieldAlert size={15} />
-              {t("等待人工确认执行")}
-              <Badge value={pending.risk} />
-            </header>
-            <div className="approval-body">
-              <dl className="metadata">
-                <dt>{t("发起者")}</dt>
-                <dd className="mono">{pending.actor}</dd>
-                <dt>Run ID</dt>
-                <dd className="mono break-all">{pending.run_id}</dd>
-                <dt>{t("工具包摘要")}</dt>
-                <dd className="mono break-all">
-                  {pending.package_revision
-                    ? `sha256:${pending.package_revision}`
-                    : "—"}
-                </dd>
-                <dt>{t("理由")}</dt>
-                <dd>{pending.reason || "—"}</dd>
-              </dl>
-              <h2>{t("输入参数")}</h2>
-              <JsonView data={pending.input} />
-            </div>
-            <footer>
-              <button
-                className="button"
-                type="button"
-                disabled={busy}
-                onClick={() => onDecide(pending, "reject")}
-              >
-                {t("拒绝")}
-              </button>
-              <button
-                className="primary"
-                type="button"
-                disabled={busy}
-                onClick={() => onDecide(pending, "approve")}
-              >
-                {t("批准并执行")}
-              </button>
-            </footer>
-          </section>
+          {pending ? (
+            <section
+              key={pending.run_id}
+              className="approval-detail"
+              aria-label={t("审批详情")}
+            >
+              <header>
+                <ShieldAlert size={15} />
+                {t("等待人工确认执行")}
+                <Badge value={pending.risk} />
+              </header>
+              <div className="approval-body">
+                <dl className="metadata">
+                  <dt>{t("发起者")}</dt>
+                  <dd className="mono">{pending.actor}</dd>
+                  <dt>{t("目标设备")}</dt>
+                  <dd className="mono break-all">{device(pending)}</dd>
+                  <dt>Run ID</dt>
+                  <dd className="mono break-all">{pending.run_id}</dd>
+                  <dt>{t("工具包摘要")}</dt>
+                  <dd className="mono break-all">
+                    {pending.package_revision
+                      ? `sha256:${pending.package_revision}`
+                      : "—"}
+                  </dd>
+                  <dt>{t("理由")}</dt>
+                  <dd>{pending.reason || "—"}</dd>
+                </dl>
+                <h2>{t("输入参数")}</h2>
+                <JsonView data={pending.input} />
+              </div>
+              <footer>
+                <button
+                  className="button"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onDecide(pending, "reject")}
+                >
+                  {t("拒绝")}
+                </button>
+                <button
+                  className="primary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onDecide(pending, "approve")}
+                >
+                  {t("批准并执行")}
+                </button>
+              </footer>
+            </section>
+          ) : (
+            <div className="empty">{t("请选择待审批的请求")}</div>
+          )}
         </div>
       ) : (
         <div className="empty">

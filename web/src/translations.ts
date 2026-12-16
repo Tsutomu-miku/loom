@@ -300,6 +300,7 @@ export const english: Record<string, string> = {
   "审阅等待管理员确认的执行请求。":
     "Review runs awaiting administrator approval.",
   待审批的运行: "Runs awaiting approval",
+  请选择待审批的请求: "Select a pending request",
   审批详情: "Approval details",
   等待人工确认执行: "Awaiting approval",
   工具包摘要: "Package digest",

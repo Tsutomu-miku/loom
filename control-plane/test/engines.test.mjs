@@ -152,3 +152,42 @@ test("workspace engine features are explicit and streamed output has the same re
   assert.equal(result.text, "[REDACTED]");
   await graph.close();
 });
+
+test("local command reviews require exact previews and expire with the engine turn", async () => {
+  const graph = new ContributionRegistry();
+  const { ctx } = graph.begin({ id: "fixture", config: {} }, {});
+  const secret = "fixture-private-engine-key";
+  const seen = [],
+    answers = [];
+  const active = new AbortController().signal;
+  let ask;
+  ctx.registerEngine({
+    id: "review",
+    name: "Review",
+    secrets: [secret],
+    getStatus: () => ({ status: "ready" }),
+    listModels: async () => [],
+    async run(req) {
+      ask = (command) =>
+        req.onCommandApproval({ command, cwd: "/work" }, active);
+      for (const command of ["first", secret, "error", "deny"])
+        answers.push(await ask(command));
+      return { ok: true, text: "ok" };
+    },
+  });
+  const result = await ctx.engines.run("review", {
+    prompt: "fixture",
+    workdir: "/work",
+    sandbox: "read-only",
+    signal: active,
+    onCommandApproval({ command }) {
+      seen.push(command);
+      if (command === "error") throw Error("unavailable");
+      return command !== "deny";
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(answers, [true, false, false, false]);
+  assert.equal(await ask("late"), false);
+  assert.deepEqual(seen, ["first", "error", "deny"]);
+});

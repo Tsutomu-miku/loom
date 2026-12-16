@@ -228,6 +228,8 @@ export class EngineRegistry {
           signal.throwIfAborted();
           const { onSession, onPreview, onEvent, onUsage, onProgress } =
             request;
+          const { onCommandApproval } = request;
+          const lifetime = new AbortController();
           let finished = false;
           const report = (deliver: () => void) => {
             if (finished || signal.aborted) return;
@@ -242,6 +244,31 @@ export class EngineRegistry {
               entry.registration.run({
                 ...request,
                 signal,
+                onCommandApproval:
+                  onCommandApproval &&
+                  (async ({ command, cwd }, active) => {
+                    // Never offer a decision on a redacted substitute for the actual command.
+                    const pending = AbortSignal.any([
+                      signal,
+                      active,
+                      lifetime.signal,
+                    ]);
+                    if (
+                      pending.aborted ||
+                      redact.text(command) !== command ||
+                      redact.text(cwd) !== cwd
+                    )
+                      return false;
+                    try {
+                      const answer = await onCommandApproval(
+                        { command, cwd },
+                        pending,
+                      );
+                      return answer === true && !pending.aborted;
+                    } catch {
+                      return false;
+                    }
+                  }),
                 onSession:
                   onSession &&
                   ((id) =>
@@ -282,6 +309,7 @@ export class EngineRegistry {
             )
             .finally(() => {
               finished = true;
+              lifetime.abort();
             });
           return redact.value(result) as EngineRunResult;
         } catch (error) {
