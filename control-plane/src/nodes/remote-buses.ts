@@ -61,6 +61,7 @@ export function remoteBuses(
         if (!item)
           return { ok: false, text: "", errorCode: "engine_unavailable" };
         if (
+          request.onCommandApproval ||
           request.sandbox === "danger-full-access" ||
           request.attachments?.length ||
           Object.keys(request.mcpServers ?? {}).length

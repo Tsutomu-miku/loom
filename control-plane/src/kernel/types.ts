@@ -365,6 +365,11 @@ export interface EngineRunRequest {
     mime?: string;
     name?: string;
   }[];
+  /** One live local command. Only an explicit true authorizes this request. */
+  onCommandApproval?(
+    request: { command: string; cwd: string },
+    signal: AbortSignal,
+  ): boolean | Promise<boolean>;
   onSession?(id: string): void;
   onPreview?(text: string): void;
   onEvent?(kind: string, detail: string | JsonObject): void;
