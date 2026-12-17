@@ -1,3 +1,4 @@
+import { Diagnostics } from "../diagnostics.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { EngineRegistry } from "./engines.js";
 import { SummaryRegistry } from "./summaries.js";
@@ -61,10 +62,10 @@ export interface Contributions {
 
 export class ContributionRegistry {
   readonly plugins = new Map<string, Contributions>();
-  readonly events = new EventBus();
+  readonly events: EventBus;
   private readonly engines: EngineRegistry;
   private readonly summaries: SummaryRegistry;
-  private readonly channels = new ChannelRegistry(this.events);
+  private readonly channels: ChannelRegistry;
   private readonly services = new Map<
     string,
     { owner: string; value: unknown }
@@ -81,10 +82,13 @@ export class ContributionRegistry {
       | undefined,
     private readonly runAccess?: (owner: string) => PluginRunAccess,
     builtins?: ReadonlyMap<string, unknown>,
+    private readonly diagnostics = new Diagnostics(),
   ) {
+    this.events = new EventBus(diagnostics);
+    this.channels = new ChannelRegistry(this.events);
     for (const [name, value] of builtins ?? [])
       this.services.set(name, { owner: "core", value });
-    this.engines = new EngineRegistry(() => remote?.()?.engines);
+    this.engines = new EngineRegistry(() => remote?.()?.engines, diagnostics);
     this.summaries = new SummaryRegistry(() => remote?.()?.summaries);
   }
 
@@ -415,7 +419,7 @@ export class ContributionRegistry {
               proof.decided.clear();
             }
           };
-          record.cleanup.push(this.events.on(pattern, secured));
+          record.cleanup.push(this.events.on(pattern, secured, id));
         },
         emit: (type, payload) =>
           record.active && !type.startsWith("core.") && type !== inboundEvent
@@ -446,7 +450,9 @@ export class ContributionRegistry {
         try {
           start();
         } catch {
-          console.warn("Plugin activation hook failed:", record.id);
+          this.diagnostics.failure("plugin.activate_failed", {
+            plugin: record.id,
+          });
         }
       }
     }
@@ -469,7 +475,7 @@ export class ContributionRegistry {
       try {
         await cleanup();
       } catch {
-        console.warn("Plugin cleanup failed:", id);
+        this.diagnostics.failure("plugin.cleanup_failed", { plugin: id });
       }
     }
   }

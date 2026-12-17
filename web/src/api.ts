@@ -164,6 +164,18 @@ export interface LogEntry {
   stream: "stdout" | "stderr";
   message: string;
 }
+export interface Diagnostic {
+  ts: string;
+  event: string;
+  plugin?: string;
+  operation?: string;
+  status?: number;
+  code?: string;
+  runId?: string;
+  deliveryId?: string;
+  durationMs?: number;
+  contextAgeSeconds?: number;
+}
 export interface Run {
   node_id?: string;
   node_name?: string;
@@ -440,6 +452,8 @@ export function createApi(
           ...(node_id && { node_id }),
         },
       }),
+    diagnostics: (signal?: AbortSignal) =>
+      json<{ failures: Diagnostic[] }>("/api/v1/diagnostics", { signal }),
     runs: (query?: Query, signal?: AbortSignal) =>
       json<Run[]>("/api/v1/runs", { query, signal }),
     run: (id: string, logs: boolean, signal?: AbortSignal) =>

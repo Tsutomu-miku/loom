@@ -175,6 +175,8 @@ export interface ChannelOutboundMessage {
   url?: string;
 }
 export interface ChannelSendResult {
+  deliveryId?: string;
+  contextAgeSeconds?: number;
   ok: boolean;
   messageId?: string;
   error?: string;

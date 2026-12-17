@@ -1873,3 +1873,40 @@ dialog::backdrop {
   opacity: 0;
   pointer-events: none;
 }
+
+.diagnostics {
+  font-size: 13px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+.diagnostics summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.diagnostics p {
+  margin: 8px 0;
+}
+.diagnostics input {
+  min-width: 0;
+  width: min(100%, 340px);
+  font-size: 13px;
+}
+.diagnostics ol {
+  max-height: 320px;
+  overflow: auto;
+}
+.diagnostics li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-strong);
+  overflow-wrap: anywhere;
+}
+.diagnostics time,
+.diagnostics code {
+  color: var(--text-muted);
+  font-size: 12px;
+}

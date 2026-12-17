@@ -420,6 +420,22 @@ test("runner enforces queue and reject locks, timeout and exit status", async (t
   const failed = await hub.wait(await hub.invoke("test-runner.nonzero"));
   assert.equal(failed.status, "failed");
   assert.match(failed.result.summary, /command_exit_9/);
+  await hub.request("/diagnostics", { expected: 403 });
+  const { failures } = await hub.request("/diagnostics", { token: admin });
+  assert.ok(
+    failures.some(
+      (row) =>
+        row.runId === failed.run_id &&
+        row.event === "run.failed" &&
+        row.operation === "nonzero",
+    ),
+  );
+  assert.ok(
+    failures.some(
+      (row) => row.runId === expiry.run_id && row.event === "run.timed_out",
+    ),
+  );
+  assert.ok(!JSON.stringify(failures).includes(inputSecret));
   assert.ok(failed.logs.some((entry) => entry.message === "ordinary stderr"));
   assert.equal(
     (await hub.wait(await hub.invoke("test-runner.plain"))).status,

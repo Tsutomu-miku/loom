@@ -1,3 +1,4 @@
+import { DiagnosticsPanel } from "./diagnostics";
 import { newerRun, reconcileRunRows } from "./run-rows";
 import type { Device } from "./api";
 import { NodeSelect } from "./nodes-view";
@@ -348,6 +349,7 @@ export function Runs({
         <h1>{t("运行记录")}</h1>
         <p>{t("选择记录，回放输出和执行日志。")}</p>
       </div>
+      <DiagnosticsPanel api={api} />
       <div className="filter-bar">
         {nodes.some((node) => node.kind === "remote") && (
           <NodeSelect
