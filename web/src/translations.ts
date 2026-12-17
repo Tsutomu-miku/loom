@@ -1,4 +1,14 @@
 export const english: Record<string, string> = {
+  控制面故障记录: "Control plane failures",
+  "仅显示本次启动后最近 200 条故障，按发生时间倒序排列。":
+    "Up to 200 failures since startup, newest first.",
+  搜索故障记录: "Search failures",
+  "投递编号、运行编号、插件或错误码":
+    "Delivery ID, run ID, plugin or error code",
+  刷新记录: "Refresh records",
+  读取故障记录失败: "Failed to load diagnostics",
+  没有匹配的故障记录: "No matching failures",
+  微信凭据时长: "WeChat context age",
   终端: "Terminal",
   打开终端: "Open terminal",
   "正在加载终端…": "Loading terminal…",

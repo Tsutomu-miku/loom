@@ -87,6 +87,30 @@ export function createServer(config: Config, { edge = false } = {}) {
       throw new HubError(403, "Human administrator required");
     return actor;
   };
+  app.addHook("onResponse", async (request, reply) => {
+    if (reply.statusCode >= 500) {
+      // Group by registered route family only. Webhook paths may include credentials.
+      const family = request.routeOptions.url?.split("/")[3];
+      hub.kernel.diagnostics.failure("http.server_error", {
+        operation:
+          family &&
+          [
+            "actions",
+            "runs",
+            "plugins",
+            "nodes",
+            "gateway",
+            "p",
+            "packs",
+            "approvals",
+          ].includes(family)
+            ? family
+            : "other",
+        status: reply.statusCode,
+        durationMs: reply.elapsedTime,
+      });
+    }
+  });
   if (gateway) {
     const inbound = meterHttp(app, gateway.meter);
     const upgrades = new Upgrades(app.server, (request, socket, head) => {
@@ -187,6 +211,12 @@ export function createServer(config: Config, { edge = false } = {}) {
   }
   registerPluginHttp(app, hub, identity, edge);
   app.addHook("onReady", () => hub.initialize());
+  if (!edge)
+    app.get("/api/v1/diagnostics", (request, reply) => {
+      identity(request, true);
+      reply.header("Cache-Control", "no-store");
+      return { failures: hub.kernel.diagnostics.snapshot() };
+    });
   app.get("/health", () => ({ ok: true }));
   app.get("/api/v1/catalog", (request, reply) => {
     const actor = identity(request);

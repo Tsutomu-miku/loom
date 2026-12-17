@@ -144,3 +144,69 @@ test("only the receiving channel owner can emit normalized inbound events", asyn
   ]);
   await graph.close();
 });
+
+test("diagnostics link delivery and run, exclude arbitrary data and tolerate broken handlers", async (t) => {
+  const graph = new ContributionRegistry();
+  const { diagnostics } = graph.events;
+  const logs = t.mock.method(console, "error", () => {});
+  const origin = begin(graph, "channels");
+  const consumer = begin(graph, "notification-center");
+  const deliveryId = "11111111-1234-4321-8000-111111111111";
+  const runId = "run_22222222-1234-4321-8000-222222222222";
+  origin.ctx.registerChannel(
+    channel("weixin:demo", {
+      send: async () => ({
+        ok: false,
+        deliveryId,
+        contextAgeSeconds: 90001,
+        error: "weixin_rejected_ret_-2_errcode_103",
+        messageId: "leak-id",
+        unknown: "leak-data",
+      }),
+    }),
+  );
+  consumer.ctx.events.on("demo.event", () => {
+    throw Error("leak-exception");
+  });
+  const result = await diagnostics.inRun(runId, () =>
+    consumer.ctx.channels.send("weixin:demo", {
+      text: "leak-text",
+      contextToken: "leak-key",
+    }),
+  );
+  assert.equal(result.deliveryId, deliveryId);
+  assert.equal(result.contextAgeSeconds, 90001);
+  await graph.events.emit({
+    type: "demo.event",
+    source: "channels",
+    payload: { note: "leak-event" },
+  });
+  const [handler, send] = diagnostics.snapshot();
+  assert.equal(handler.event, "event.handler_failed");
+  assert.equal(handler.plugin, "notification-center");
+  assert.equal(handler.runId, undefined);
+  assert.equal(send.runId, runId);
+  assert.equal(send.code, result.error);
+  assert.equal(send.deliveryId, deliveryId);
+  assert.equal(send.contextAgeSeconds, 90001);
+  assert.equal(send.plugin, "notification-center");
+  diagnostics.failure("channel.send_failed", {
+    code: "leak_code",
+    durationMs: -3,
+    deliveryId: "leak",
+  });
+  assert.doesNotMatch(
+    JSON.stringify(logs.mock.calls.map((c) => c.arguments)),
+    /leak/,
+  );
+  assert.doesNotMatch(JSON.stringify(diagnostics.snapshot()), /leak/);
+  for (let i = 0; i < 205; i++)
+    diagnostics.failure("http.server_error", { durationMs: i });
+  assert.equal(diagnostics.snapshot().length, 200);
+  assert.equal(diagnostics.snapshot().at(-1).durationMs, 5);
+  assert.equal(
+    new ContributionRegistry().events.diagnostics.snapshot().length,
+    0,
+  );
+  await graph.close();
+});

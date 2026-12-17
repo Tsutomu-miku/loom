@@ -775,7 +775,13 @@ export class Hub {
         actor: run.actor,
         ...(run.trigger && { trigger: run.trigger }),
       })
-      .catch(() => console.warn("Unable to broadcast run event", type));
+      .catch(() =>
+        this.kernel.diagnostics.inRun(run.run_id, () =>
+          this.kernel.diagnostics.failure("run.broadcast_failed", {
+            operation: type,
+          }),
+        ),
+      );
   }
 
   private executeLocal(
@@ -943,6 +949,20 @@ export class Hub {
         : (this.locks.get(lock) ?? new Set<Promise<void>>());
     if (lock !== undefined && queue) this.locks.set(lock, queue);
     const { link } = target;
+    const started = performance.now();
+    const diagnostics = this.kernel.diagnostics;
+    const report = (
+      event: "run.failed" | "run.timed_out" | "run.persist_failed",
+      code?: string,
+    ) =>
+      diagnostics.inRun(invocation.run_id, () =>
+        diagnostics.failure(event, {
+          plugin: invocation.tool_id,
+          operation: invocation.action_id,
+          durationMs: performance.now() - started,
+          code,
+        }),
+      );
     let settled = false;
     const finish = (
       status: "succeeded" | "failed" | "timed_out",
@@ -950,7 +970,18 @@ export class Hub {
     ) => {
       if (settled) return;
       settled = true;
-      const run = this.store.finish(invocation.run_id, status, result);
+      if (status !== "succeeded")
+        report(
+          status === "failed" ? "run.failed" : "run.timed_out",
+          result.summary,
+        );
+      let run: Run;
+      try {
+        run = this.store.finish(invocation.run_id, status, result);
+      } catch {
+        report("run.persist_failed");
+        return;
+      }
       this.publishRunEvent("core.run.updated", run);
       if (status !== "succeeded") this.publishRunEvent("core.run.failed", run);
     };
@@ -958,41 +989,43 @@ export class Hub {
       finish("failed", { ok: false, summary: "node_disconnected" });
     link?.closed.signal.addEventListener("abort", lost, { once: true });
     if (link?.closed.signal.aborted) lost();
-    const job = Promise.allSettled(queue ?? []).then(async () => {
-      try {
-        if (settled) return;
-        if (this.targetRevision(target) !== revision)
-          throw Error("Tool package changed");
-        this.publishRunEvent(
-          "core.run.updated",
-          this.store.start(invocation.run_id),
-        );
-        const { status, result } = link
-          ? await this.executeRemote(
-              { ...target, link },
-              revision,
-              invocation,
-              secrets,
-            )
-          : await this.executeLocal(
-              target,
-              invocation,
-              config,
-              secrets,
-              this.shutdown.signal,
-            );
-        finish(status, result);
-      } catch (error) {
-        const summary =
-          link && error instanceof HubError
-            ? error.message
-            : "execution_failed";
-        finish(summary === "node_timeout" ? "timed_out" : "failed", {
-          ok: false,
-          summary,
-        });
-      }
-    });
+    const job = Promise.allSettled(queue ?? []).then(() =>
+      diagnostics.inRun(invocation.run_id, async () => {
+        try {
+          if (settled) return;
+          if (this.targetRevision(target) !== revision)
+            throw Error("Tool package changed");
+          this.publishRunEvent(
+            "core.run.updated",
+            this.store.start(invocation.run_id),
+          );
+          const { status, result } = link
+            ? await this.executeRemote(
+                { ...target, link },
+                revision,
+                invocation,
+                secrets,
+              )
+            : await this.executeLocal(
+                target,
+                invocation,
+                config,
+                secrets,
+                this.shutdown.signal,
+              );
+          finish(status, result);
+        } catch (error) {
+          const summary =
+            link && error instanceof HubError
+              ? error.message
+              : "execution_failed";
+          finish(summary === "node_timeout" ? "timed_out" : "failed", {
+            ok: false,
+            summary,
+          });
+        }
+      }),
+    );
     queue?.add(job);
     this.running.add(job);
     const release = () => {
@@ -1003,7 +1036,7 @@ export class Hub {
     };
     void job.then(release, () => {
       release();
-      console.error("Failed to persist final run status");
+      report("run.persist_failed");
     });
   }
 }

@@ -1,3 +1,4 @@
+import { Diagnostics } from "../diagnostics.js";
 import { Redactor, secretValues } from "../secrets.js";
 import type {
   EngineDescriptor,
@@ -36,7 +37,10 @@ function engineCapabilities(
 export class EngineRegistry {
   private readonly entries = new Map<string, Entry>();
 
-  constructor(private readonly remote?: () => Engines | undefined) {}
+  constructor(
+    private readonly remote?: () => Engines | undefined,
+    private readonly diagnostics = new Diagnostics(),
+  ) {}
 
   register(owner: Owner, registration: EngineRegistration) {
     if (!owner.active) throw new Error("Plugin is inactive");
@@ -194,8 +198,19 @@ export class EngineRegistry {
         if (!entry) {
           const target = remote();
           if (target) return target.run(id, request);
+          this.diagnostics.failure("engine.run_failed", {
+            code: "engine_unavailable",
+          });
           return { ok: false, text: "", errorCode: "engine_unavailable" };
         }
+        const started = performance.now();
+        const failed = (code?: string) =>
+          this.diagnostics.failure("engine.run_failed", {
+            plugin: entry.owner.id,
+            operation: entry.registration.id,
+            code,
+            durationMs: performance.now() - started,
+          });
         const signal = AbortSignal.any([entry.stop.signal, request.signal]);
         const capabilities = entry.registration.capabilities;
         if (
@@ -207,12 +222,14 @@ export class EngineRegistry {
             !capabilities?.customMcp) ||
           (request.attachments?.some((file) => file.inline) &&
             !capabilities?.images)
-        )
+        ) {
+          failed("engine_capability_unavailable");
           return {
             ok: false,
             text: "",
             errorCode: "engine_capability_unavailable",
           };
+        }
         const customEnv = Object.values(request.mcpServers ?? {}).map(
           (server) => server.env,
         );
@@ -311,8 +328,10 @@ export class EngineRegistry {
               finished = true;
               lifetime.abort();
             });
+          if (!result.ok) failed(result.errorCode);
           return redact.value(result) as EngineRunResult;
         } catch (error) {
+          failed(signal.aborted ? "engine_cancelled" : "engine_failed");
           return {
             ok: false,
             text: "",

@@ -1,3 +1,4 @@
+import { Diagnostics } from "../diagnostics.js";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -106,6 +107,7 @@ function shortError(error: unknown) {
 }
 
 export class Kernel {
+  readonly diagnostics = new Diagnostics();
   private readonly installer: PackInstaller;
   private graph = new ContributionRegistry();
   private profile = structuredClone(blank);
@@ -134,6 +136,7 @@ export class Kernel {
     try {
       await this.reload();
     } catch (error) {
+      this.diagnostics.failure("profile.load_failed");
       this.profileError = this.redact.text(shortError(error));
       this.publish(toolRunner.scan(this.config.tools, new Set()));
     }
@@ -646,6 +649,7 @@ export class Kernel {
       this.remoteBuses,
       this.runAccess,
       this.services,
+      this.diagnostics,
     );
     const entries = new Map<string, PluginEntry>();
     const packs = new Map<string, PackEntry>();
@@ -934,7 +938,10 @@ export class Kernel {
       };
       for (const entry of entries.values()) await load(entry);
       for (const entry of entries.values())
-        if (entry.status === "error") tools.delete(entry.id);
+        if (entry.status === "error") {
+          this.diagnostics.failure("plugin.load_failed", { plugin: entry.id });
+          tools.delete(entry.id);
+        }
       if (
         strictPacks.some((id) => packs.get(id)?.error) ||
         [...entries.values()].some(

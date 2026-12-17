@@ -1,3 +1,4 @@
+import { deliveryIdPattern } from "../diagnostics.js";
 import { performance } from "node:perf_hooks";
 import { Redactor } from "../secrets.js";
 import type { EventBus } from "./events.js";
@@ -92,10 +93,30 @@ export class ChannelRegistry {
       }),
       send: async (id, message) => {
         const entry = owner.active ? this.registered.get(id) : undefined;
+        const complete = (result: import("./types.js").ChannelSendResult) => {
+          if (!result.ok)
+            this.events.diagnostics.failure("channel.send_failed", {
+              plugin: owner.id,
+              operation: entry?.registration.platform,
+              durationMs: result.latencyMs,
+              code: result.error,
+              deliveryId: result.deliveryId,
+              contextAgeSeconds: result.contextAgeSeconds,
+            });
+          return result;
+        };
         if (!entry)
-          return { ok: false, error: "channel_not_found", latencyMs: 0 };
+          return complete({
+            ok: false,
+            error: "channel_not_found",
+            latencyMs: 0,
+          });
         if (!entry.registration.capabilities.send)
-          return { ok: false, error: "channel_send_unsupported", latencyMs: 0 };
+          return complete({
+            ok: false,
+            error: "channel_send_unsupported",
+            latencyMs: 0,
+          });
         if (
           typeof message?.text !== "string" ||
           message.text.length > 16000 ||
@@ -112,7 +133,11 @@ export class ChannelRegistry {
               (typeof value === "string" && value.length <= 16000),
           )
         )
-          return { ok: false, error: "invalid_channel_message", latencyMs: 0 };
+          return complete({
+            ok: false,
+            error: "invalid_channel_message",
+            latencyMs: 0,
+          });
         const started = performance.now();
         const latency = () => Math.round(performance.now() - started);
         const redact = new Redactor([
@@ -122,8 +147,18 @@ export class ChannelRegistry {
         ]);
         try {
           const sent = await entry.registration.send(structuredClone(message));
-          return {
+          return complete({
             ok: sent.ok === true,
+            ...(typeof sent.deliveryId === "string" &&
+            deliveryIdPattern.test(sent.deliveryId) &&
+            redact.text(sent.deliveryId) === sent.deliveryId
+              ? { deliveryId: sent.deliveryId }
+              : {}),
+            ...(typeof sent.contextAgeSeconds === "number" &&
+            Number.isSafeInteger(sent.contextAgeSeconds) &&
+            sent.contextAgeSeconds >= 0
+              ? { contextAgeSeconds: sent.contextAgeSeconds }
+              : {}),
             ...(typeof sent.messageId === "string"
               ? { messageId: redact.text(sent.messageId).slice(0, 256) }
               : {}),
@@ -131,15 +166,15 @@ export class ChannelRegistry {
               ? { error: redact.text(sent.error).slice(0, 400) }
               : {}),
             latencyMs: latency(),
-          };
+          });
         } catch (error) {
           const message =
             error instanceof Error ? error.message : "channel_send_failed";
-          return {
+          return complete({
             ok: false,
             error: redact.text(message).slice(0, 400),
             latencyMs: latency(),
-          };
+          });
         }
       },
       setTyping: async (id, update) => {
