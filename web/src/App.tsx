@@ -1120,7 +1120,10 @@ function Workbench({
       item.icon && Object.hasOwn(navigationIcons, item.icon)
         ? navigationIcons[item.icon as keyof typeof navigationIcons]
         : Box;
-    const active = navActive(item);
+    const active =
+      navActive(item) ||
+      (item.id === "inbox" && page === "approvals") ||
+      (item.id === "settings" && inSettings);
     return (
       <a
         href={item.href}
@@ -1354,7 +1357,7 @@ function Workbench({
           {sidebarGroup(
             systemGroup,
             t("系统工具"),
-            system.filter((i) => !configuration(i)),
+            system.filter((i) => !configuration(i) && i.href !== "/approvals"),
           )}
           {navRow(settingsEntry)}
         </div>
