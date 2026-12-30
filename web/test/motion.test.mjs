@@ -49,6 +49,10 @@ test(
         return animate.apply(this, args);
       };
     }, token);
+    await page.goto(origin);
+    await page.locator(".overview").waitFor();
+    await page.locator(".mobile-tabs button").nth(-2).click();
+    await page.locator(".inbox-tabs").waitFor();
     await page.goto(origin + "/capabilities");
     const drawer = page.locator(".sidebar");
     const trigger = page.locator(".mobile-nav");
