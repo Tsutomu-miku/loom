@@ -409,6 +409,7 @@ export function PluginsView({
             <div className="lm-dialog-foot">
               <button
                 type="button"
+                autoFocus
                 className="lm-btn lm-btn-sm"
                 disabled={!!pending}
                 onClick={() => setRemoval(undefined)}
@@ -417,7 +418,7 @@ export function PluginsView({
               </button>
               <button
                 type="submit"
-                className="lm-btn lm-btn-primary"
+                className="lm-btn lm-btn-destructive"
                 disabled={!!pending}
               >
                 {t("卸载")}

@@ -2162,3 +2162,31 @@ dialog::backdrop {
     display: none;
   }
 }
+
+.lm-page-head .lm-title {
+  line-height: 1.25;
+}
+@media (max-width: 767px) {
+  .lm-page-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .lm-page-head .lm-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .lm-dialog .lm-dialog-foot {
+    flex-wrap: wrap;
+  }
+  .lm-tab,
+  .lm-dialog button,
+  .lm-segmented button {
+    min-height: 44px;
+  }
+  .sidebar-footer {
+    min-height: 54px;
+  }
+  .mobile-tabs {
+    z-index: 1;
+  }
+}

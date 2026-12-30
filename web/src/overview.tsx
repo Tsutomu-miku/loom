@@ -69,7 +69,10 @@ export function Overview({
             ).trim();
             if (!draft) return;
             try {
-              const key = crypto.randomUUID();
+              const key = Array.from(
+                crypto.getRandomValues(new Uint8Array(16)),
+                (b) => b.toString(16).padStart(2, "0"),
+              ).join("");
               sessionStorage.setItem(
                 "loom:draft:" + key,
                 JSON.stringify({ text: draft, at: Date.now() }),

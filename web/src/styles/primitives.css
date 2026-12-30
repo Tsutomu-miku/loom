@@ -781,3 +781,83 @@ select.lm-select:not([multiple], [size]:not([size="1"])) {
 :where(details > summary:not(:is(.lm-btn, .button))):dir(rtl)::before {
   rotate: 90deg;
 }
+
+/* Native form switches keep submission, disabled and keyboard semantics. */
+input[type="checkbox"].lm-toggle[role="switch"] {
+  appearance: none;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  cursor: pointer;
+  vertical-align: middle;
+  width: 38px;
+  height: 23px;
+  margin: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--text-muted);
+  transition: background var(--control-transition);
+}
+input.lm-toggle[role="switch"]::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: var(--shadow-card);
+  transition: transform var(--control-transition);
+}
+input.lm-toggle[type="checkbox"]:checked {
+  background: var(--btn-primary-bg);
+}
+input.lm-toggle[role="switch"]:checked::before {
+  transform: translateX(15px);
+}
+input.lm-toggle[role="switch"]:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+input.lm-toggle[role="switch"]:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  input.lm-toggle[type="checkbox"][role="switch"] {
+    appearance: auto;
+  }
+  input.lm-toggle[role="switch"]::before {
+    display: none;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  label:has(.lm-toggle) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 8px;
+  }
+}
+.lm-empty-state {
+  display: flex;
+  min-height: 128px;
+  gap: 12px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.lm-empty-state svg {
+  color: var(--text-muted);
+}
+.lm-dialog .lm-dialog-body {
+  overflow-wrap: anywhere;
+}
+.lm-btn:focus-visible,
+.lm-tab:focus-visible,
+.nav-row:focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: -2px;
+}

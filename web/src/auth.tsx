@@ -16,6 +16,12 @@ export function readToken() {
 }
 export function storeToken(token?: string) {
   try {
+    if (!token || token !== readToken()) {
+      for (const name of Object.keys(sessionStorage)) {
+        if (name.startsWith("loom:shell:") || name.startsWith("loom:draft:"))
+          sessionStorage.removeItem(name);
+      }
+    }
     if (token) sessionStorage.setItem(key, token);
     else sessionStorage.removeItem(key);
   } catch {
