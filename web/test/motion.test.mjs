@@ -61,6 +61,10 @@ test(
       () => document.documentElement.dataset.theme === "light",
     );
     assert.ok((await trigger.boundingBox()).height >= 44);
+    await page.locator(".mobile-tabs button").last().click();
+    await drawer.locator('a[href="/settings"]').click();
+    await page.locator(".preferences [aria-pressed=true]").waitFor();
+    await page.goto(origin + "/capabilities");
     const duration = (locator) =>
       locator.evaluate((node) => getComputedStyle(node).transitionDuration);
     assert.equal(await drawer.getAttribute("inert"), "");

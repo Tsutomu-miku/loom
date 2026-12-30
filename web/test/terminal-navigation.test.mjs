@@ -96,7 +96,8 @@ test(
       `while [ ! -f ${quotedRelease} ]; do sleep 0.1; done; printf 'qa-keep-%s\\n' done`,
     );
     await page.keyboard.press("Enter");
-    await navigateTo("/plugins");
+    await navigateTo("/settings");
+    await page.locator('.settings-menu a[href="/plugins"]').click();
     await page.waitForURL(origin + "/plugins");
     await page.locator(frameSelector).waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "切换深浅主题" }).click();

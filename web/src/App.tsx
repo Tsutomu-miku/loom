@@ -1,3 +1,4 @@
+import { quickFind } from "./quick-find";
 import type { Feedback } from "./slots";
 import {
   Activity,
@@ -96,6 +97,7 @@ import type { Command } from "./dialogs";
 
 type Page =
   | "home"
+  | "settings"
   | "catalog"
   | "runner"
   | "runs"
@@ -169,6 +171,7 @@ function readRoute(): Route {
       run: /^run_[a-f0-9-]+$/i.test(tool ?? "") ? tool : undefined,
       nodeId,
     };
+  if (page === "settings") return { page };
   if (page === "plugins") return { page, nodeId };
   if (page === "approvals" || page === "nodes") return { page };
   if (page === "capabilities")
@@ -236,6 +239,7 @@ export default function App() {
       logout={logout}
       theme={theme}
       mode={mode}
+      setTheme={setTheme}
       toggleTheme={toggleTheme}
     />
   ) : (
@@ -249,12 +253,14 @@ function Workbench({
   theme,
   toggleTheme,
   mode,
+  setTheme,
 }: {
   session: Session;
   logout: () => void;
   theme: Theme;
   toggleTheme: () => void;
   mode: Mode;
+  setTheme: (mode: Mode) => void;
 }) {
   const { locale, t, toggleLocale } = useLocale();
   const api = useMemo(
@@ -519,9 +525,16 @@ function Workbench({
     setRemoteManifests(nextRemote);
     setCatalogVersion((version) => version + 1);
   }, [api]);
+  const [recent, setRecent] = useState<string[]>([]);
   const go = useCallback((path: string) => {
     if (path !== location.pathname + location.search)
       history.pushState({}, "", path);
+    setRecent((previous) =>
+      [
+        location.pathname,
+        ...previous.filter((p) => p !== location.pathname),
+      ].slice(0, 5),
+    );
     setRoute(readRoute());
     setNavOpen(false);
     setError("");
@@ -898,7 +911,63 @@ function Workbench({
       nodeId={nodeId}
     />
   );
+  const settingsEntry: NavItem = {
+    id: "settings",
+    label: t("设置"),
+    href: "/settings",
+    icon: "Settings",
+  };
+  const allItems = [
+    ...installed.flatMap((g) => g.items),
+    ...system,
+    settingsEntry,
+  ];
+  const configuration = (item: NavItem) =>
+    [
+      "ai-engines",
+      "channels",
+      "connectors",
+      "email-context",
+      "mail-context",
+      "mail-source",
+      "host-ops",
+      "/plugins",
+      "/nodes",
+    ].includes(item.id.split(":").at(-1)!);
+  const settingsItems = allItems.filter(configuration);
+  const inSettings =
+    page === "settings" ||
+    settingsItems.some((i) => i.href === location.pathname);
+  const primary = installed
+    .flatMap((g) => g.items)
+    .filter((i) => !configuration(i) && !i.nodeId);
+  const secondary = installed
+    .flatMap((g) => g.items)
+    .filter((i) => !configuration(i) && i.nodeId);
+  const bot = primary.find((i) => i.id === "loom-bot");
+  const inbox = primary.find((i) => i.id === "notification-center");
   const commands: Command[] = [
+    ...recent.flatMap((href) => {
+      const item = allItems.find((i) => i.href === href && !i.external);
+      return item
+        ? [{ label: item.label, kind: t("最近访问"), execute: () => go(href) }]
+        : [];
+    }),
+    {
+      label: settingsEntry.label,
+      kind: t("视图"),
+      execute: () => go("/settings"),
+    },
+    ...(extensionTool
+      ? [
+          {
+            label: t("能力") + " · " + extensionTool.name,
+            kind: t("视图"),
+            execute: () =>
+              go(toolPath(extensionTool.id, undefined, extensionTool.node_id)),
+          },
+        ]
+      : []),
     ...installed.flatMap((group) =>
       group.items
         .filter((item) => !item.tool)
@@ -976,9 +1045,12 @@ function Workbench({
   });
   const pageHref =
     page === "catalog" || page === "runner" ? "/capabilities" : `/${page}`;
-  const pageName = extensionPage
-    ? packTerms(extensionPage.slot.label, extensionPage.plugin.id)
-    : (system.find((item) => item.href === pageHref)?.label ?? t("工作台"));
+  const pageName =
+    page === "settings"
+      ? settingsEntry.label
+      : extensionPage
+        ? packTerms(extensionPage.slot.label, extensionPage.plugin.id)
+        : (system.find((item) => item.href === pageHref)?.label ?? t("工作台"));
   function navActive(item: NavItem) {
     return (
       !item.external &&
@@ -1224,18 +1296,15 @@ function Workbench({
               {favorites.map(sidebarRow)}
             </nav>
           )}
-          {!!installed.length && (
-            <div
-              className="installed-nav"
-              role="group"
-              aria-label={t("已安装插件")}
-            >
-              {installed.map((group) =>
-                sidebarGroup(group.key, group.label, group.items),
-              )}
-            </div>
+          {primary.length > 0 && sidebarGroup("main", t("工作台"), primary)}
+          {secondary.length > 0 &&
+            sidebarGroup("remote", t("远程设备"), secondary)}
+          {sidebarGroup(
+            systemGroup,
+            t("系统工具"),
+            system.filter((i) => !configuration(i)),
           )}
-          {sidebarGroup(systemGroup, t("工作台系统"), system)}
+          {navRow(settingsEntry)}
         </div>
         <footer className="sidebar-footer">
           <span className="user">
@@ -1329,23 +1398,7 @@ function Workbench({
             )}
           </div>
           <div className="top-actions">
-            {extensionTool && (
-              <button
-                className="lm-btn lm-btn-sm"
-                type="button"
-                onClick={() =>
-                  go(
-                    toolPath(
-                      extensionTool.id,
-                      undefined,
-                      extensionTool.node_id,
-                    ),
-                  )
-                }
-              >
-                {t("能力")} · {extensionTool.actions.length}
-              </button>
-            )}
+            <div id="plugin-toolbar" />
             {findSlots(manifest, "topbar.widget").map((entry) =>
               slotMount(entry),
             )}
@@ -1379,7 +1432,14 @@ function Workbench({
           </div>
         </header>
         <div className={`work-area ${inspector ? "has-inspector" : ""}`}>
-          <div className="stage-col">
+          <div className={"stage-col" + (inSettings ? " with-settings" : "")}>
+            {inSettings && (
+              <nav className="settings-menu" aria-label={t("设置")}>
+                <h2>{t("设置")}</h2>
+                {navRow({ ...settingsEntry, label: t("外观与语言") })}
+                {settingsItems.map(navRow)}
+              </nav>
+            )}
             <main
               className={
                 page === "extension" && extensionPage?.slot.layout === "full"
@@ -1425,7 +1485,31 @@ function Workbench({
                   />
                 );
               })}
-              {page === "nodes" ? (
+              {page === "settings" ? (
+                <section className="lm-card preferences">
+                  <h1>{t("外观与语言")}</h1>
+                  <h2>{t("外观")}</h2>
+                  <div className="lm-segmented">
+                    {(["system", "light", "dark"] as const).map((value) => (
+                      <button
+                        key={value}
+                        aria-pressed={value === mode}
+                        onClick={() => setTheme(value)}
+                      >
+                        {t(
+                          { system: "跟随系统", light: "浅色", dark: "深色" }[
+                            value
+                          ],
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                  <h2>{t("语言")}</h2>
+                  <button className="lm-btn" onClick={changeLanguage}>
+                    {languageLabel}
+                  </button>
+                </section>
+              ) : page === "nodes" ? (
                 <Devices
                   api={api}
                   nodes={nodes}
@@ -1708,8 +1792,41 @@ function Workbench({
           )}
         </div>
       </div>
+      {mobile && !navOpen && (
+        <nav className="mobile-tabs" aria-label={t("快捷导航")}>
+          <button
+            onClick={() => go(home ?? "/")}
+            aria-pressed={location.pathname === home}
+          >
+            <Home />
+            {t("总览")}
+          </button>
+          {bot && (
+            <button onClick={() => go(bot.href)} aria-pressed={navActive(bot)}>
+              <Bot />
+              {t("对话")}
+            </button>
+          )}
+          <button
+            onClick={() => go(inbox?.href ?? "/approvals")}
+            aria-pressed={inbox ? navActive(inbox) : page === "approvals"}
+          >
+            <Bell />
+            {t("收件箱")}
+            {approvalRows.length > 0 && " · " + approvalRows.length}
+          </button>
+          <button onClick={() => setNavOpen(true)}>
+            <Menu />
+            {t("更多")}
+          </button>
+        </nav>
+      )}
       {palette && (
-        <CommandPalette commands={commands} onClose={() => setPalette(false)} />
+        <CommandPalette
+          search={(q, signal) => quickFind(api, allItems, q, signal, go)}
+          commands={commands}
+          onClose={() => setPalette(false)}
+        />
       )}
       {confirmation && (
         <ConfirmDialog
