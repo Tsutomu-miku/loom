@@ -52,6 +52,15 @@ test(
     await page.goto(origin + "/capabilities");
     const drawer = page.locator(".sidebar");
     const trigger = page.locator(".mobile-nav");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(
+      () => document.documentElement.dataset.theme === "dark",
+    );
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForFunction(
+      () => document.documentElement.dataset.theme === "light",
+    );
+    assert.ok((await trigger.boundingBox()).height >= 44);
     const duration = (locator) =>
       locator.evaluate((node) => getComputedStyle(node).transitionDuration);
     assert.equal(await drawer.getAttribute("inert"), "");

@@ -5,7 +5,7 @@
 :root {
   --ui: var(--font-sans);
   --mono: var(--font-mono);
-  font: var(--text-body)/1.45 var(--ui);
+  font: var(--text-body)/1.5 var(--ui);
   background: var(--bg-canvas);
   color: var(--text-primary);
 }
@@ -504,14 +504,7 @@ kbd {
   background: color-mix(in srgb, var(--bg-surface) 93%, transparent);
   box-shadow: var(--shadow-topbar);
 }
-.topbar::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  backdrop-filter: blur(6px);
-}
+
 .breadcrumb,
 .top-actions,
 .inspector-tools {
@@ -1447,13 +1440,22 @@ td .mono {
   box-shadow: var(--shadow-elevated);
   animation: toast-appear var(--dur-panel) var(--ease-out);
 }
+.toast[data-tone="error"] {
+  --feedback: var(--status-danger);
+}
+.toast[data-tone="warn"] {
+  --feedback: var(--status-warn);
+}
+.toast[data-tone="success"] {
+  --feedback: var(--status-ok);
+}
 .toast::before {
   content: "";
   width: 7px;
   height: 7px;
   flex: none;
   border-radius: 50%;
-  background: var(--status-ok);
+  background: var(--feedback, var(--status-info));
 }
 @keyframes toast-appear {
   from {
@@ -1909,4 +1911,82 @@ dialog::backdrop {
 .diagnostics code {
   color: var(--text-muted);
   font-size: 12px;
+}
+
+/* Only chrome floats over the scroll surface. Full-height frames keep their own scrollport. */
+.work-area:not(.has-inspector):has(.stage:not(.stage--full)) {
+  margin-top: -44px;
+}
+.work-area:not(.has-inspector) .stage:not(.stage--full) {
+  padding-top: calc(44px + 1rem);
+  scroll-padding-top: 60px;
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  box-shadow: none;
+}
+.sidebar,
+.topbar,
+.toast,
+.lm-dialog,
+.palette,
+.lm-popover,
+.mobile-tabs {
+  background: var(--bg-elevated);
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .sidebar,
+    .topbar,
+    .toast,
+    .lm-dialog,
+    .palette,
+    .lm-popover,
+    .mobile-tabs {
+      background: var(--glass);
+      backdrop-filter: blur(20px) saturate(180%);
+      box-shadow:
+        inset 0 1px 0 var(--border-subtle),
+        var(--shadow-elevated);
+    }
+    .topbar,
+    .sidebar {
+      box-shadow: inset 0 1px 0 var(--border-subtle);
+    }
+  }
+}
+.lm-dialog,
+.palette {
+  border-radius: var(--radius-dialog);
+}
+.lm-card,
+.toast {
+  border-radius: var(--radius-card);
+}
+.lm-btn.lm-btn-destructive,
+.lm-btn.lm-btn-destructive:not(:disabled):hover {
+  background: var(--destructive);
+  border-color: transparent;
+  color: white;
+}
+.lm-btn.lm-btn-destructive:hover {
+  filter: brightness(0.9);
+}
+@media (max-width: 767px) {
+  :is(.workbench, .sidebar, .lm-dialog, .toast)
+    :is(button, summary, .lm-btn, .icon-button, .sidebar-link) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
 }

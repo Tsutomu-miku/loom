@@ -4,18 +4,26 @@
     "Noto Sans SC", system-ui, sans-serif;
   --font-mono:
     "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --text-page-title: 16px;
-  --text-section-title: 13.5px;
-  --text-card-title: 13px;
-  --text-body: 13px;
+  --text-page-title: 22px;
+  --text-section-title: 15px;
+  --text-card-title: 14px;
+  --text-body: 14px;
   --text-sm: 12px;
   --text-xs: 11px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
-  --control-h: 30px;
-  --control-h-sm: 26px;
+
+  --radius-dialog: 16px;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-pill: 999px;
+  --radius-sm: calc(var(--radius-control) - 4px);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-card);
+  --radius-xl: var(--radius-dialog);
+  --control-h: 34px;
+  --control-h-sm: 28px;
+  --destructive: #ba2027;
+  --glass: color-mix(in srgb, var(--bg-elevated) 80%, transparent);
+
   --lm-page-max-width: initial;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-snappy: cubic-bezier(0.2, 0.9, 0.3, 1);
@@ -180,5 +188,12 @@
     --dur-base: 0ms;
     --dur-panel: 0ms;
     --dur-slow: 0ms;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --control-h: 44px;
+    --control-h-sm: 44px;
   }
 }
