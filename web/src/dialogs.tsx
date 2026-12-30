@@ -74,15 +74,34 @@ export function DialogHeading({
 
 export function CommandPalette({
   commands,
+  search,
   onClose,
 }: {
   commands: Command[];
+  search: (q: string, signal: AbortSignal) => Promise<Command[]>;
   onClose: () => void;
 }) {
   const { t } = useLocale();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const list = commands.filter((command) =>
+  const latest = useRef(search);
+  latest.current = search;
+  const [matches, setMatches] = useState<Command[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setMatches([]);
+    if (!query.trim()) return;
+    const timer = setTimeout(() => {
+      void latest.current(query.trim(), controller.signal).then((rows) => {
+        if (!controller.signal.aborted) setMatches(rows);
+      });
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+  const list = [...matches, ...commands].filter((command) =>
     command.label.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const current = Math.min(active, Math.max(0, list.length - 1));
@@ -115,7 +134,7 @@ export function CommandPalette({
         <input
           autoFocus
           aria-label={t("搜索命令")}
-          placeholder={t("搜索视图、工具或动作…")}
+          placeholder={t("搜索会话、记忆、容器、工作流或命令…")}
           role="combobox"
           aria-expanded="true"
           aria-controls="commands"
@@ -148,7 +167,7 @@ export function CommandPalette({
               onClick={() => execute(command)}
             >
               <span>{command.label}</span>
-              <span>{command.kind}</span>
+              <span>{t(command.kind)}</span>
             </button>
           ))
         ) : (

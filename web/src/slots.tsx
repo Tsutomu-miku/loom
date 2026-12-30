@@ -89,6 +89,7 @@ interface MountContext {
   getRun(runId: string): Promise<Run>;
   getRunLogs(runId: string): Promise<Run>;
   toast(message: string, options?: Feedback): void;
+  setToolbar(element: HTMLElement): void;
   navigate(path: string): void;
   signal: AbortSignal;
   payload?: unknown;
@@ -195,6 +196,15 @@ export function SlotMount({
       const cleanup = await (mount as Mount)(node, {
         get locale() {
           return currentLocale.current;
+        },
+        setToolbar(element) {
+          if (!isPage || owner.signal.aborted) return;
+          const host = document.getElementById("plugin-toolbar");
+          if (!host) return;
+          host.replaceChildren(element);
+          owner.signal.addEventListener("abort", () => element.remove(), {
+            once: true,
+          });
         },
         mode: sessionMode,
         stylesManaged: styles.length > 0 && !bundled,
