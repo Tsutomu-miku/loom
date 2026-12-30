@@ -70,6 +70,7 @@ interface MountContext {
   onThemeChange(callback: (theme: Theme) => void): () => void;
   readonly locale: Locale;
   readonly mode: Session["mode"];
+  readonly embedded: boolean;
   readonly stylesManaged: boolean;
   onLocaleChange(callback: (locale: Locale) => void): () => void;
   apiResponse(
@@ -101,6 +102,7 @@ type Mount = (
 
 export function SlotMount({
   contribution,
+  embedded = false,
   api,
   navigate,
   notify,
@@ -111,6 +113,7 @@ export function SlotMount({
   nodeId,
 }: {
   contribution: Contribution;
+  embedded?: boolean;
   api: Api;
   navigate(path: string): void;
   notify(message: string, options?: Feedback): void;
@@ -176,6 +179,7 @@ export function SlotMount({
     const node = document.createElement("div");
     node.className = "plugin-mount";
     node.dataset.loomPlugin = id;
+    if (embedded) node.dataset.embedded = "true";
     node.dataset.ready = "false";
     node.inert = true;
     host.replaceChildren(node);
@@ -207,6 +211,7 @@ export function SlotMount({
           });
         },
         mode: sessionMode,
+        embedded,
         stylesManaged: styles.length > 0 && !bundled,
         get theme() {
           return currentTheme.current;
@@ -359,6 +364,7 @@ export function SlotMount({
     attempt,
     base,
     bundled,
+    embedded,
     entry,
     exportName,
     id,

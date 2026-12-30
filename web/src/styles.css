@@ -2190,3 +2190,56 @@ dialog::backdrop {
     z-index: 1;
   }
 }
+
+.settings-title {
+  margin: 0 0 16px;
+}
+.plugin-mount[data-embedded] h1,
+.plugin-mount[data-embedded] .lm-page-head:has(> h1:only-child) {
+  display: none;
+}
+.plugin-mount[data-embedded] .lm-page {
+  max-width: 960px;
+  margin-inline: 0 auto;
+}
+.lm-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+}
+.lm-setting-row + .lm-setting-row {
+  border-top: 1px solid var(--border-subtle);
+}
+.lm-setting-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lm-setting-row small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.lm-check input[type="checkbox"]:not(.lm-toggle) {
+  accent-color: var(--brand-primary);
+}
+label.lm-switch:has(input) {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  width: auto;
+  cursor: pointer;
+}
+label.lm-switch[hidden] {
+  display: none;
+}
+@media (max-width: 767px) {
+  .lm-setting-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .lm-setting-row .lm-input {
+    max-width: 100%;
+  }
+}
