@@ -1,3 +1,4 @@
+import { Overview } from "./overview";
 import { quickFind } from "./quick-find";
 import type { Feedback } from "./slots";
 import {
@@ -73,7 +74,6 @@ import {
   systemGroup,
   toolPath,
   unifiedNavigation,
-  workspaceHome,
 } from "./workspace-navigation";
 import type { NavItem } from "./workspace-navigation";
 import { Devices, NodeSelect } from "./nodes-view";
@@ -96,6 +96,8 @@ import { preloadPluginStyles, syncPluginStyles } from "./plugin-styles";
 import type { Command } from "./dialogs";
 
 type Page =
+  | "overview"
+  | "inbox"
   | "home"
   | "settings"
   | "catalog"
@@ -171,6 +173,7 @@ function readRoute(): Route {
       run: /^run_[a-f0-9-]+$/i.test(tool ?? "") ? tool : undefined,
       nodeId,
     };
+  if (page === "overview" || page === "inbox") return { page };
   if (page === "settings") return { page };
   if (page === "plugins") return { page, nodeId };
   if (page === "approvals" || page === "nodes") return { page };
@@ -540,7 +543,7 @@ function Workbench({
     setError("");
     setConfirmation(undefined);
   }, []);
-  const home = workspaceHome(manifest);
+  const home = manifest ? "/overview" : undefined;
   useEffect(() => {
     if (route.page !== "home" || !home) return;
     history.replaceState(history.state, "", home);
@@ -899,7 +902,7 @@ function Workbench({
     nodeId?: string,
   ) => (
     <SlotMount
-      key={`${nodeId ?? "local"}/${entry.plugin.id}/${entry.slot.id}`}
+      key={`${nodeId ?? "local"}/${entry.plugin.id}/${entry.slot.id}/${entry.slot.slot === "page" ? location.search : ""}`}
       contribution={entry}
       api={api}
       navigate={go}
@@ -917,7 +920,21 @@ function Workbench({
     href: "/settings",
     icon: "Settings",
   };
-  const allItems = [
+  const overviewEntry = {
+    id: "overview",
+    label: t("总览"),
+    href: "/overview",
+    icon: "Home",
+  };
+  const inboxEntry = {
+    id: "inbox",
+    label: t("收件箱"),
+    href: "/inbox",
+    icon: "Bell",
+  };
+  const allItems: NavItem[] = [
+    overviewEntry,
+    inboxEntry,
     ...installed.flatMap((g) => g.items),
     ...system,
     settingsEntry,
@@ -938,15 +955,43 @@ function Workbench({
   const inSettings =
     page === "settings" ||
     settingsItems.some((i) => i.href === location.pathname);
-  const primary = installed
+  const localItems = installed
     .flatMap((g) => g.items)
     .filter((i) => !configuration(i) && !i.nodeId);
   const secondary = installed
     .flatMap((g) => g.items)
     .filter((i) => !configuration(i) && i.nodeId);
-  const bot = primary.find((i) => i.id === "loom-bot");
-  const inbox = primary.find((i) => i.id === "notification-center");
+  const bot = localItems.find((i) => i.id === "loom-bot");
+  const inbox = pages.find(
+    (entry) => entry.plugin.id === "notification-center",
+  );
+  const primary = [
+    overviewEntry,
+    ...(bot ? [bot] : []),
+    inboxEntry,
+    ...localItems.filter(
+      (item) => item !== bot && item.id !== "notification-center",
+    ),
+  ];
+  const inboxTabs = (
+    <nav className="lm-segmented inbox-tabs" aria-label={t("收件箱")}>
+      <button aria-pressed={page === "inbox"} onClick={() => go("/inbox")}>
+        {t("通知")}
+      </button>
+      <button
+        aria-pressed={page === "approvals"}
+        onClick={() => go("/approvals")}
+      >
+        {t("待审批")} · {approvalRows.length}
+      </button>
+    </nav>
+  );
   const commands: Command[] = [
+    ...[overviewEntry, inboxEntry].map((item) => ({
+      label: item.label,
+      kind: t("视图"),
+      execute: () => go(item.href),
+    })),
     ...recent.flatMap((href) => {
       const item = allItems.find((i) => i.href === href && !i.external);
       return item
@@ -1046,11 +1091,16 @@ function Workbench({
   const pageHref =
     page === "catalog" || page === "runner" ? "/capabilities" : `/${page}`;
   const pageName =
-    page === "settings"
-      ? settingsEntry.label
-      : extensionPage
-        ? packTerms(extensionPage.slot.label, extensionPage.plugin.id)
-        : (system.find((item) => item.href === pageHref)?.label ?? t("工作台"));
+    page === "overview"
+      ? overviewEntry.label
+      : page === "inbox"
+        ? inboxEntry.label
+        : page === "settings"
+          ? settingsEntry.label
+          : extensionPage
+            ? packTerms(extensionPage.slot.label, extensionPage.plugin.id)
+            : (system.find((item) => item.href === pageHref)?.label ??
+              t("工作台"));
   function navActive(item: NavItem) {
     return (
       !item.external &&
@@ -1102,9 +1152,10 @@ function Workbench({
         {item.href === "/capabilities" && tools && (
           <span className="nav-count">{tools.length}</span>
         )}
-        {item.href === "/approvals" && approvalRows.length > 0 && (
-          <span className="nav-count pending">{approvalRows.length}</span>
-        )}
+        {(item.href === "/approvals" || item.href === "/inbox") &&
+          approvalRows.length > 0 && (
+            <span className="nav-count pending">{approvalRows.length}</span>
+          )}
       </a>
     );
   }
@@ -1138,7 +1189,8 @@ function Workbench({
     const collapsed = groupCollapsed(key, sidebar);
     const always = (item: NavItem) =>
       navActive(item) ||
-      (item.href === "/approvals" && approvalRows.length > 0);
+      ((item.href === "/approvals" || item.href === "/inbox") &&
+        approvalRows.length > 0);
     const id = "loom-sidebar-" + encodeURIComponent(key);
     return (
       <nav className="sidebar-group" key={key} aria-label={label}>
@@ -1485,7 +1537,39 @@ function Workbench({
                   />
                 );
               })}
-              {page === "settings" ? (
+              {page === "overview" ? (
+                <Overview
+                  api={api}
+                  nodes={nodes}
+                  count={approvalRows.length}
+                  bot={bot}
+                  notifications={!!inbox}
+                  links={
+                    favorites.length
+                      ? favorites
+                      : localItems
+                          .filter(
+                            (i) => i !== bot && i.id !== "notification-center",
+                          )
+                          .slice(0, 6)
+                  }
+                  go={go}
+                />
+              ) : page === "inbox" ? (
+                <>
+                  {inboxTabs}
+                  {inbox ? (
+                    slotMount(inbox)
+                  ) : (
+                    <div className="lm-empty">
+                      {t("通知中心未启用")}
+                      <button className="lm-btn" onClick={() => go("/plugins")}>
+                        {t("插件管理")}
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : page === "settings" ? (
                 <section className="lm-card preferences">
                   <h1>{t("外观与语言")}</h1>
                   <h2>{t("外观")}</h2>
@@ -1653,14 +1737,17 @@ function Workbench({
                   )}
                 </>
               ) : page === "approvals" ? (
-                <Approvals
-                  runs={approvalRows}
-                  current={activeApproval?.run_id}
-                  busy={busy}
-                  nodes={nodes}
-                  onSelect={(run) => setApprovalId(run.run_id)}
-                  onDecide={(run, decision) => void decide(run, decision)}
-                />
+                <>
+                  {inboxTabs}
+                  <Approvals
+                    runs={approvalRows}
+                    current={activeApproval?.run_id}
+                    busy={busy}
+                    nodes={nodes}
+                    onSelect={(run) => setApprovalId(run.run_id)}
+                    onDecide={(run, decision) => void decide(run, decision)}
+                  />
+                </>
               ) : !tool || !action ? (
                 <div className="empty">
                   <Box />
@@ -1808,8 +1895,8 @@ function Workbench({
             </button>
           )}
           <button
-            onClick={() => go(inbox?.href ?? "/approvals")}
-            aria-pressed={inbox ? navActive(inbox) : page === "approvals"}
+            onClick={() => go("/inbox")}
+            aria-pressed={page === "inbox" || page === "approvals"}
           >
             <Bell />
             {t("收件箱")}

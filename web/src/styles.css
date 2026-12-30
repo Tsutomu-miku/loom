@@ -2095,3 +2095,70 @@ dialog::backdrop {
     bottom: calc(80px + env(safe-area-inset-bottom));
   }
 }
+
+.overview {
+  margin: 0 auto;
+  max-width: 1024px;
+  display: grid;
+  gap: 16px;
+}
+.overview h1 {
+  font-size: var(--text-page-title);
+  font-weight: 650;
+}
+.overview h2 {
+  font-size: var(--text-section-title);
+  font-weight: 600;
+  margin-top: 8px;
+}
+.overview form,
+.overview button.lm-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  text-align: start;
+}
+.overview form {
+  background: linear-gradient(120deg, var(--brand-soft), var(--bg-surface) 70%);
+}
+.overview form svg {
+  color: var(--brand-fg);
+  flex: none;
+}
+.overview form input {
+  flex: 1;
+  min-width: 0;
+}
+.overview-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(232px, 100%), 1fr));
+}
+.overview-grid button {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.overview-grid button:hover {
+  border-color: var(--brand-border);
+}
+.overview-grid strong {
+  font-size: var(--text-page-title);
+  margin-inline-start: auto;
+}
+.overview-grid span:not(.lm-badge) {
+  width: 100%;
+  color: var(--status-danger-fg);
+}
+.inbox-tabs {
+  margin-bottom: 16px;
+}
+@media (max-width: 480px) {
+  .overview form {
+    padding: 8px;
+    gap: 6px;
+  }
+  .overview form svg {
+    display: none;
+  }
+}
