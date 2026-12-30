@@ -186,7 +186,7 @@ export function ConfirmDialog({
         </button>
         <button
           type="button"
-          className="lm-btn lm-btn-primary"
+          className="lm-btn lm-btn-destructive"
           onClick={onConfirm}
         >
           {t("确认执行")}

@@ -59,6 +59,10 @@ export function isLocalRoute(route: string | undefined): route is string {
   );
 }
 
+export type Feedback = {
+  tone?: "success" | "info" | "warn" | "error";
+  undo?: () => void;
+};
 type Theme = "dark" | "light";
 
 interface MountContext {
@@ -84,7 +88,7 @@ interface MountContext {
   recentRuns(): Promise<Run[]>;
   getRun(runId: string): Promise<Run>;
   getRunLogs(runId: string): Promise<Run>;
-  toast(message: string): void;
+  toast(message: string, options?: Feedback): void;
   navigate(path: string): void;
   signal: AbortSignal;
   payload?: unknown;
@@ -108,7 +112,7 @@ export function SlotMount({
   contribution: Contribution;
   api: Api;
   navigate(path: string): void;
-  notify(message: string): void;
+  notify(message: string, options?: Feedback): void;
   payload?: unknown;
   onInvoke(): void;
   sessionMode: Session["mode"];

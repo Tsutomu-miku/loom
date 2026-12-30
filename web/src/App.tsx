@@ -1,3 +1,4 @@
+import type { Feedback } from "./slots";
 import {
   Activity,
   Bell,
@@ -178,25 +179,40 @@ function readRoute(): Route {
     ? { page: "extension", path: location.pathname }
     : { page: "home" };
 }
-function readTheme(): Theme {
+type Mode = Theme | "system";
+function readTheme(): Mode {
   try {
-    return localStorage.getItem(appThemeKey) === "light" ? "light" : "dark";
+    const mode = localStorage.getItem(appThemeKey);
+    if (mode === "dark" || mode === "light") return mode;
   } catch {
-    return "dark";
+    /* storage unavailable */
   }
+  return "system";
 }
 
 export default function App() {
   const [session, setSession] = useState<Session>();
-  const [theme, setTheme] = useState<Theme>(readTheme);
+  const [mode, setTheme] = useState<Mode>(readTheme);
+  const media = useMemo(
+    () => window.matchMedia("(prefers-color-scheme: dark)"),
+    [],
+  );
+  const [dark, setDark] = useState(media.matches);
+  useLayoutEffect(() => {
+    const update = () => setDark(media.matches);
+    media.addEventListener("change", update);
+    update();
+    return () => media.removeEventListener("change", update);
+  }, [media]);
+  const theme = mode === "system" ? (dark ? "dark" : "light") : mode;
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
-      localStorage.setItem(appThemeKey, theme);
+      localStorage.setItem(appThemeKey, mode);
     } catch {
       /* Keep the current theme in memory. */
     }
-  }, [theme]);
+  }, [theme, mode]);
   const login = useCallback((value: Session) => setSession(value), []);
   useEffect(
     () => (session ? maintainProxySession(session.token) : undefined),
@@ -208,7 +224,10 @@ export default function App() {
     setSession(undefined);
   }, [session]);
   const toggleTheme = useCallback(
-    () => setTheme((value) => (value === "light" ? "dark" : "light")),
+    () =>
+      setTheme((value) =>
+        value === "light" ? "dark" : value === "dark" ? "system" : "light",
+      ),
     [],
   );
   return session ? (
@@ -216,6 +235,7 @@ export default function App() {
       session={session}
       logout={logout}
       theme={theme}
+      mode={mode}
       toggleTheme={toggleTheme}
     />
   ) : (
@@ -228,11 +248,13 @@ function Workbench({
   logout,
   theme,
   toggleTheme,
+  mode,
 }: {
   session: Session;
   logout: () => void;
   theme: Theme;
   toggleTheme: () => void;
+  mode: Mode;
 }) {
   const { locale, t, toggleLocale } = useLocale();
   const api = useMemo(
@@ -270,7 +292,7 @@ function Workbench({
   const [dryRun, setDryRun] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<Feedback & { message: string }>();
   const [busy, setBusy] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -342,9 +364,13 @@ function Workbench({
   }, [syncBuiltinFrame]);
   const [confirmation, setConfirmation] = useState<Json>();
   const [health, setHealth] = useState<boolean>();
-  const notify = useCallback((message: string) => setToast(message), []);
+  const notify = useCallback(
+    (message: string, options: Feedback = {}) =>
+      setToast({ tone: "info", ...options, message }),
+    [],
+  );
   function changeLanguage() {
-    setToast("");
+    setToast(undefined);
     toggleLocale();
   }
   const refreshRuns = useCallback(
@@ -358,8 +384,8 @@ function Workbench({
     return () => window.removeEventListener("popstate", onPop);
   }, []);
   useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 2400);
+    if (!toast || toast.tone === "error" || toast.undo) return;
+    const timer = setTimeout(() => setToast(undefined), 5000);
     return () => clearTimeout(timer);
   }, [toast]);
   useEffect(() => {
@@ -652,7 +678,7 @@ function Workbench({
     try {
       await api.reload();
       await refreshWorkspace();
-      notify("工具目录已刷新");
+      notify("工具目录已刷新", { tone: "success" });
     } catch (error) {
       setError(errorMessage(error));
     } finally {
@@ -715,8 +741,8 @@ function Workbench({
             ? rows
             : [run, ...rows],
         );
-        notify("已加入审批队列");
-      } else notify("已提交运行");
+        notify("已加入审批队列", { tone: "success" });
+      } else notify("已提交运行", { tone: "success" });
     } catch (error) {
       setError(errorMessage(error));
     } finally {
@@ -1230,11 +1256,24 @@ function Workbench({
           <button
             className="icon-button"
             type="button"
-            title={t("切换深浅主题")}
+            title={t(
+              mode === "system"
+                ? "跟随系统"
+                : mode === "dark"
+                  ? "深色"
+                  : "浅色",
+            )}
+            data-mode={mode}
             aria-label={t("切换深浅主题")}
             onClick={toggleTheme}
           >
-            {theme === "dark" ? <Sun /> : <Moon />}
+            {mode === "system" ? (
+              <Settings />
+            ) : theme === "dark" ? (
+              <Sun />
+            ) : (
+              <Moon />
+            )}
           </button>
           <button
             className="icon-button"
@@ -1685,8 +1724,30 @@ function Workbench({
         />
       )}
       {toast && (
-        <div className="toast" role="status">
-          {t(toast)}
+        <div
+          className="toast"
+          data-tone={toast.tone}
+          role={toast.tone === "error" ? "alert" : "status"}
+        >
+          {t(toast.message)}
+          {toast.undo && (
+            <button
+              className="lm-btn"
+              onClick={() => {
+                setToast(undefined);
+                toast.undo?.();
+              }}
+            >
+              {t("撤销")}
+            </button>
+          )}
+          <button
+            className="icon-button"
+            aria-label={t("关闭")}
+            onClick={() => setToast(undefined)}
+          >
+            <X />
+          </button>
         </div>
       )}
     </div>
