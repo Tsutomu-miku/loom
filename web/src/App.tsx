@@ -904,6 +904,7 @@ function Workbench({
     <SlotMount
       key={`${nodeId ?? "local"}/${entry.plugin.id}/${entry.slot.id}/${entry.slot.slot === "page" ? location.search : ""}`}
       contribution={entry}
+      embedded={inSettings && entry.slot.slot === "page"}
       api={api}
       navigate={go}
       notify={notify}
@@ -948,6 +949,7 @@ function Workbench({
       "mail-context",
       "mail-source",
       "host-ops",
+      "study-memory",
       "/plugins",
       "/nodes",
     ].includes(item.id.split(":").at(-1)!);
@@ -1504,6 +1506,9 @@ function Workbench({
               id="content"
               ref={stage}
             >
+              {inSettings && extensionPage && (
+                <h1 className="lm-title settings-title">{pageName}</h1>
+              )}
               {error && (
                 <div className="notice error" role="alert">
                   {t(error)}
