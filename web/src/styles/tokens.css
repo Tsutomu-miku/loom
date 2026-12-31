@@ -5,6 +5,11 @@
   --font-mono:
     "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --text-page-title: 22px;
+  --text-display: 26px;
+  --text-kpi: 28px;
+  --text-reading: 16px;
+  --radius-composer: 22px;
+  --hairline: color-mix(in srgb, var(--border-subtle) 62%, transparent);
   --text-section-title: 15px;
   --text-card-title: 14px;
   --text-body: 14px;
