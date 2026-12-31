@@ -317,6 +317,13 @@ function Workbench({
   const navToggle = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
   const stage = useRef<HTMLElement>(null);
+  const topbar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    topbar.current?.toggleAttribute(
+      "data-scrolled",
+      (stage.current?.scrollTop ?? 0) > 4,
+    );
+  }, [location.pathname]);
   const sidebarScroll = useRef<HTMLDivElement>(null);
   const sidebarIndicator = useRef<HTMLSpanElement>(null);
   const viewKey = JSON.stringify([
@@ -1414,7 +1421,7 @@ function Workbench({
       </aside>
 
       <div className="workbench" inert={mobile && navOpen}>
-        <header className="topbar">
+        <header ref={topbar} className="topbar">
           <div className="breadcrumb">
             <button
               ref={navToggle}
@@ -1505,6 +1512,12 @@ function Workbench({
               }
               id="content"
               ref={stage}
+              onScroll={(e) =>
+                topbar.current?.toggleAttribute(
+                  "data-scrolled",
+                  e.currentTarget.scrollTop > 4,
+                )
+              }
             >
               {inSettings && extensionPage && (
                 <h1 className="lm-title settings-title">{pageName}</h1>
@@ -1550,6 +1563,10 @@ function Workbench({
                   api={api}
                   nodes={nodes}
                   count={approvalRows.length}
+                  first={approvalRows[0]?.action}
+                  dashboard={
+                    localItems.find((i) => i.id === "nas-dashboard")?.href
+                  }
                   bot={bot}
                   notifications={!!inbox}
                   links={
@@ -1557,7 +1574,12 @@ function Workbench({
                       ? favorites
                       : localItems
                           .filter(
-                            (i) => i !== bot && i.id !== "notification-center",
+                            (i) =>
+                              i !== bot &&
+                              ![
+                                "nas-dashboard",
+                                "notification-center",
+                              ].includes(i.id),
                           )
                           .slice(0, 6)
                   }
@@ -1578,28 +1600,37 @@ function Workbench({
                   )}
                 </>
               ) : page === "settings" ? (
-                <section className="lm-card preferences">
+                <section className="preferences">
                   <h1>{t("外观与语言")}</h1>
-                  <h2>{t("外观")}</h2>
-                  <div className="lm-segmented">
-                    {(["system", "light", "dark"] as const).map((value) => (
-                      <button
-                        key={value}
-                        aria-pressed={value === mode}
-                        onClick={() => setTheme(value)}
-                      >
-                        {t(
-                          { system: "跟随系统", light: "浅色", dark: "深色" }[
-                            value
-                          ],
-                        )}
-                      </button>
-                    ))}
+                  <div className="lm-card">
+                    <h2>{t("外观")}</h2>
+                    <div className="lm-segmented">
+                      {(["system", "light", "dark"] as const).map((value) => (
+                        <button
+                          key={value}
+                          data-choice={value}
+                          aria-pressed={value === mode}
+                          onClick={() => setTheme(value)}
+                        >
+                          <span aria-hidden="true" className="theme-sample">
+                            <i />
+                            <i />
+                          </span>
+                          {t(
+                            { system: "跟随系统", light: "浅色", dark: "深色" }[
+                              value
+                            ],
+                          )}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <h2>{t("语言")}</h2>
-                  <button className="lm-btn" onClick={changeLanguage}>
-                    {languageLabel}
-                  </button>
+                  <div className="lm-card language-row">
+                    <h2>{t("语言")}</h2>
+                    <button className="lm-btn" onClick={changeLanguage}>
+                      {languageLabel}
+                    </button>
+                  </div>
                 </section>
               ) : page === "nodes" ? (
                 <Devices
