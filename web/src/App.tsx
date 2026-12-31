@@ -20,6 +20,7 @@ import {
   LayoutDashboard,
   ListTodo,
   Menu,
+  PanelLeft,
   MessageSquare,
   Moon,
   PanelRight,
@@ -324,8 +325,7 @@ function Workbench({
       (stage.current?.scrollTop ?? 0) > 4,
     );
   }, [location.pathname]);
-  const sidebarScroll = useRef<HTMLDivElement>(null);
-  const sidebarIndicator = useRef<HTMLSpanElement>(null);
+  const [compactNav, setCompactNav] = useState(false);
   const viewKey = JSON.stringify([
     route.page,
     route.path,
@@ -843,31 +843,6 @@ function Workbench({
     if (manifest) syncPluginStyles(manifest, remoteManifests);
   }, [manifest, remoteManifests]);
   useEffect(() => manifest && preloadPluginStyles(manifest), [manifest]);
-  useLayoutEffect(() => {
-    const scroll = sidebarScroll.current;
-    const marker = sidebarIndicator.current;
-    if (!scroll || !marker) return;
-    function position() {
-      if (!scroll || !marker) return;
-      const current = [
-        ...scroll.querySelectorAll<HTMLAnchorElement>(
-          '.nav-row[aria-current="page"]',
-        ),
-      ].find(
-        (row) =>
-          !row.closest("[inert]") && row.getBoundingClientRect().height > 0,
-      );
-      marker.toggleAttribute("data-visible", Boolean(current));
-      if (!current) return;
-      const rect = current.getBoundingClientRect();
-      marker.style.transform = `translateY(${rect.top - scroll.getBoundingClientRect().top + scroll.scrollTop + (rect.height - 19) / 2}px)`;
-    }
-    position();
-    const measure = new ResizeObserver(position);
-    measure.observe(scroll);
-    for (const child of scroll.children) measure.observe(child);
-    return () => measure.disconnect();
-  }, [viewKey, sidebar, navOpen, mobile, manifest, remoteManifests, tools]);
   const frameUrl = (entry: Contribution | undefined) => {
     const url = entry?.plugin.ui.url;
     return entry?.plugin.builtin &&
@@ -1279,7 +1254,7 @@ function Workbench({
     );
   };
   return (
-    <div className="workspace">
+    <div className="workspace" data-compact={!mobile && compactNav}>
       <button
         type="button"
         className={navOpen ? "mobile-scrim is-open" : "mobile-scrim"}
@@ -1292,7 +1267,7 @@ function Workbench({
         id="workspace-sidebar"
         ref={sidebarPanel}
         tabIndex={-1}
-        inert={mobile && !navOpen}
+        inert={mobile ? !navOpen : compactNav}
         className={`sidebar ${navOpen ? "sidebar-open" : ""}`}
         aria-label={t("工作区导航")}
       >
@@ -1348,12 +1323,7 @@ function Workbench({
           <Search size={14} /> <span>{t("搜索或执行")}</span>
           <kbd>{mod}K</kbd>
         </button>
-        <div className="sidebar-scroll" ref={sidebarScroll}>
-          <span
-            className="sidebar-indicator"
-            ref={sidebarIndicator}
-            aria-hidden="true"
-          />
+        <div className="sidebar-scroll">
           {favorites.length > 0 && (
             <nav className="sidebar-favorites" aria-label={t("常用")}>
               <h2 className="eyebrow">{t("常用")}</h2>
@@ -1423,6 +1393,17 @@ function Workbench({
       <div className="workbench" inert={mobile && navOpen}>
         <header ref={topbar} className="topbar">
           <div className="breadcrumb">
+            {!mobile && (
+              <button
+                className="icon-button sidebar-toggle"
+                aria-controls="workspace-sidebar"
+                aria-expanded={!compactNav}
+                aria-label={locale === "en" ? "Toggle sidebar" : "切换侧边栏"}
+                onClick={() => setCompactNav((v) => !v)}
+              >
+                <PanelLeft size={17} />
+              </button>
+            )}
             <button
               ref={navToggle}
               className="icon-button mobile-nav"
