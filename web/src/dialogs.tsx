@@ -1,5 +1,6 @@
+import { Button, Input } from "./ui/controls";
 import { useLocale } from "./locale";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { JsonView } from "./panels";
@@ -59,15 +60,16 @@ export function DialogHeading({
   return (
     <header className="lm-dialog-head">
       <h2>{title}</h2>
-      <button
+      <Button
+        variant="custom"
         type="button"
         className="lm-btn lm-btn-ghost lm-btn-sm lm-dialog-close"
         aria-label={t("关闭")}
         onClick={close}
         disabled={disabled}
       >
-        ×
-      </button>
+        <X size={16} />
+      </Button>
     </header>
   );
 }
@@ -131,7 +133,7 @@ export function CommandPalette({
     <Modal label={t("命令面板")} className="palette" onClose={onClose}>
       <div className="palette-search">
         <Search size={16} />
-        <input
+        <Input
           autoFocus
           aria-label={t("搜索命令")}
           placeholder={t("搜索会话、记忆、容器、工作流或命令…")}
@@ -156,7 +158,8 @@ export function CommandPalette({
       >
         {list.length ? (
           list.map((command, index) => (
-            <button
+            <Button
+              variant="custom"
               type="button"
               role="option"
               tabIndex={-1}
@@ -168,7 +171,7 @@ export function CommandPalette({
             >
               <span>{command.label}</span>
               <span>{t(command.kind)}</span>
-            </button>
+            </Button>
           ))
         ) : (
           <p className="muted">{t("没有符合条件的命令")}</p>
@@ -200,16 +203,23 @@ export function ConfirmDialog({
         <JsonView data={input} />
       </div>
       <div className="lm-dialog-foot">
-        <button type="button" autoFocus className="lm-btn" onClick={onClose}>
+        <Button
+          variant="custom"
+          type="button"
+          autoFocus
+          className="lm-btn"
+          onClick={onClose}
+        >
           {t("取消")}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="custom"
           type="button"
           className="lm-btn lm-btn-destructive"
           onClick={onConfirm}
         >
           {t("确认执行")}
-        </button>
+        </Button>
       </div>
     </Modal>
   );

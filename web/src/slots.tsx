@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "./ui/controls";
+import type { Mount, Feedback, Theme, PluginRequest } from "@loom/plugin-sdk";
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Api,
-  Json,
   Plugin,
-  PluginRequest,
-  Run,
   Session,
   SlotName,
   UiContribution,
@@ -59,47 +58,7 @@ export function isLocalRoute(route: string | undefined): route is string {
   );
 }
 
-export type Feedback = {
-  tone?: "success" | "info" | "warn" | "error";
-  undo?: () => void;
-};
-type Theme = "dark" | "light";
-
-interface MountContext {
-  readonly theme: Theme;
-  onThemeChange(callback: (theme: Theme) => void): () => void;
-  readonly locale: Locale;
-  readonly mode: Session["mode"];
-  readonly embedded: boolean;
-  readonly stylesManaged: boolean;
-  onLocaleChange(callback: (locale: Locale) => void): () => void;
-  apiResponse(
-    path: string,
-    options?: PluginRequest,
-    signal?: AbortSignal,
-  ): Promise<Response>;
-  apiFetch(path: string, options?: PluginRequest): Promise<unknown>;
-  openProxyApp(slug: string): Promise<void>;
-  invokeAction(
-    fqn: string,
-    input: Json,
-    dryRun?: boolean,
-    confirmed?: boolean,
-  ): ReturnType<Api["invoke"]>;
-  recentRuns(): Promise<Run[]>;
-  getRun(runId: string): Promise<Run>;
-  getRunLogs(runId: string): Promise<Run>;
-  toast(message: string, options?: Feedback): void;
-  setToolbar(element: HTMLElement): void;
-  navigate(path: string): void;
-  signal: AbortSignal;
-  payload?: unknown;
-}
-type Mount = (
-  node: HTMLElement,
-  context: MountContext,
-) => void | (() => void) | Promise<void | (() => void)>;
-
+export type { Feedback } from "@loom/plugin-sdk";
 export function SlotMount({
   contribution,
   embedded = false,
@@ -139,8 +98,10 @@ export function SlotMount({
   const [attempt, setAttempt] = useState(0);
   const currentTheme = useRef(theme);
   const themeListeners = useRef(new Set<(theme: Theme) => void>());
-  useEffect(() => {
+  useLayoutEffect(() => {
     currentTheme.current = theme;
+    const node = container.current?.firstElementChild;
+    if (node instanceof HTMLElement) node.dataset.pluginTheme = theme;
     for (const listener of themeListeners.current) {
       try {
         listener(theme);
@@ -179,6 +140,7 @@ export function SlotMount({
     const node = document.createElement("div");
     node.className = "plugin-mount";
     node.dataset.loomPlugin = id;
+    node.dataset.pluginTheme = currentTheme.current;
     if (embedded) node.dataset.embedded = "true";
     node.dataset.ready = "false";
     node.inert = true;
@@ -245,8 +207,14 @@ export function SlotMount({
             signal ? AbortSignal.any([owner.signal, signal]) : owner.signal,
             nodeId,
           ),
-        apiFetch: (path, options) =>
-          api.pluginFetch(id, path, options, owner.signal, nodeId),
+        apiFetch: <T,>(path: string, options?: PluginRequest) =>
+          api.pluginFetch(
+            id,
+            path,
+            options,
+            owner.signal,
+            nodeId,
+          ) as Promise<T>,
         async openProxyApp(slug) {
           const popup = window.open("about:blank", "_blank");
           if (!popup) throw new Error("Popup blocked");
@@ -393,9 +361,11 @@ export function SlotMount({
   }
   if (mode === "link" && remote) {
     return (
-      <a className="button" href={remote} target="_blank" rel="noreferrer">
-        {slot.label}
-      </a>
+      <Button asChild variant="custom" className="button">
+        <a href={remote} target="_blank" rel="noreferrer">
+          {slot.label}
+        </a>
+      </Button>
     );
   }
   if (mode !== "module") return null;
@@ -415,13 +385,14 @@ export function SlotMount({
       {failure && (
         <div className="plugin-slot-loading" role="status">
           {t(slot.label)} · {t(failure)}
-          <button
+          <Button
+            variant="custom"
             type="button"
             className="lm-btn lm-btn-sm"
             onClick={() => setAttempt((value) => value + 1)}
           >
             {t("重试")}
-          </button>
+          </Button>
         </div>
       )}
     </div>

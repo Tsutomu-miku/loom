@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 @import "./styles/tokens.css";
 @import "./styles/primitives.css";
 
@@ -116,7 +117,7 @@ ul {
 }
 svg {
   flex-shrink: 0;
-  stroke-width: 1.65;
+  stroke-width: 1.75;
 }
 .mono,
 code,
@@ -1949,7 +1950,7 @@ dialog::backdrop {
 }
 .lm-btn.lm-btn-destructive,
 .lm-btn.lm-btn-destructive:not(:disabled):hover {
-  background: var(--destructive);
+  background: var(--destructive-fill);
   border-color: transparent;
   color: white;
 }

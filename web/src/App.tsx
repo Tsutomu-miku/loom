@@ -1,7 +1,9 @@
+import { Button } from "./ui/controls";
 import { Overview } from "./overview";
 import { quickFind } from "./quick-find";
 import type { Feedback } from "./slots";
 import {
+  ArrowUpRight,
   Activity,
   Bell,
   Bot,
@@ -146,7 +148,7 @@ const navigationIcons = {
 const appThemeKey = "nas-hub:theme";
 const mobileNavigationQuery = "(max-width: 767px)";
 const isMac = /Mac|iPhone|iPad/i.test(navigator.platform);
-const mod = isMac ? "⌘" : "Ctrl+";
+const mod = isMac ? "Cmd+" : "Ctrl+";
 
 function PageLoading({ label }: { label: string }) {
   return (
@@ -842,7 +844,16 @@ function Workbench({
   useEffect(() => {
     if (manifest) syncPluginStyles(manifest, remoteManifests);
   }, [manifest, remoteManifests]);
-  useEffect(() => manifest && preloadPluginStyles(manifest), [manifest]);
+  useEffect(() => {
+    if (!manifest) return;
+    const cancel = [
+      preloadPluginStyles(manifest),
+      ...remoteManifests.map(({ node_id, ui_manifest }) =>
+        preloadPluginStyles(ui_manifest, node_id),
+      ),
+    ];
+    return () => cancel.forEach((stop) => stop?.());
+  }, [manifest, remoteManifests]);
   const frameUrl = (entry: Contribution | undefined) => {
     const url = entry?.plugin.ui.url;
     return entry?.plugin.builtin &&
@@ -959,15 +970,20 @@ function Workbench({
   ];
   const inboxTabs = (
     <nav className="lm-segmented inbox-tabs" aria-label={t("收件箱")}>
-      <button aria-pressed={page === "inbox"} onClick={() => go("/inbox")}>
+      <Button
+        variant="custom"
+        aria-pressed={page === "inbox"}
+        onClick={() => go("/inbox")}
+      >
         {t("通知")}
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="custom"
         aria-pressed={page === "approvals"}
         onClick={() => go("/approvals")}
       >
         {t("待审批")} · {approvalRows.length}
-      </button>
+      </Button>
     </nav>
   );
   const commands: Command[] = [
@@ -1152,7 +1168,8 @@ function Workbench({
     return (
       <div className="sidebar-nav-item" key={item.id}>
         {navRow(item)}
-        <button
+        <Button
+          variant="custom"
           type="button"
           className="sidebar-pin"
           aria-pressed={pinned}
@@ -1168,7 +1185,7 @@ function Workbench({
           }
         >
           {pinned ? <PinOff size={13} /> : <Pin size={13} />}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -1182,7 +1199,8 @@ function Workbench({
     return (
       <nav className="sidebar-group" key={key} aria-label={label}>
         <h2 className="eyebrow">
-          <button
+          <Button
+            variant="custom"
             type="button"
             className="sidebar-group-toggle"
             aria-expanded={!collapsed}
@@ -1199,7 +1217,7 @@ function Workbench({
           >
             {label}
             <ChevronRight size={13} aria-hidden="true" />
-          </button>
+          </Button>
         </h2>
         <div id={id}>
           {items.map((item) => {
@@ -1255,7 +1273,8 @@ function Workbench({
   };
   return (
     <div className="workspace" data-compact={!mobile && compactNav}>
-      <button
+      <Button
+        variant="custom"
         type="button"
         className={navOpen ? "mobile-scrim is-open" : "mobile-scrim"}
         aria-label={t("关闭导航菜单")}
@@ -1312,7 +1331,8 @@ function Workbench({
             />
           </span>
         </div>
-        <button
+        <Button
+          variant="custom"
           className="sidebar-search"
           type="button"
           onClick={() => {
@@ -1322,7 +1342,7 @@ function Workbench({
         >
           <Search size={14} /> <span>{t("搜索或执行")}</span>
           <kbd>{mod}K</kbd>
-        </button>
+        </Button>
         <div className="sidebar-scroll">
           {favorites.length > 0 && (
             <nav className="sidebar-favorites" aria-label={t("常用")}>
@@ -1347,7 +1367,8 @@ function Workbench({
             </span>{" "}
             {t("管理员")}
           </span>
-          <button
+          <Button
+            variant="custom"
             className="icon-button locale-toggle"
             type="button"
             title={languageLabel}
@@ -1355,8 +1376,9 @@ function Workbench({
             onClick={changeLanguage}
           >
             {locale === "en" ? "中" : "EN"}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="custom"
             className="icon-button"
             type="button"
             title={t(
@@ -1377,8 +1399,9 @@ function Workbench({
             ) : (
               <Moon />
             )}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="custom"
             className="icon-button"
             type="button"
             title={t("退出或更换 Token")}
@@ -1386,7 +1409,7 @@ function Workbench({
             onClick={logout}
           >
             <KeyRound />
-          </button>
+          </Button>
         </footer>
       </aside>
 
@@ -1394,7 +1417,8 @@ function Workbench({
         <header ref={topbar} className="topbar">
           <div className="breadcrumb">
             {!mobile && (
-              <button
+              <Button
+                variant="custom"
                 className="icon-button sidebar-toggle"
                 aria-controls="workspace-sidebar"
                 aria-expanded={!compactNav}
@@ -1402,9 +1426,10 @@ function Workbench({
                 onClick={() => setCompactNav((v) => !v)}
               >
                 <PanelLeft size={17} />
-              </button>
+              </Button>
             )}
-            <button
+            <Button
+              variant="custom"
               ref={navToggle}
               className="icon-button mobile-nav"
               type="button"
@@ -1414,8 +1439,9 @@ function Workbench({
               onClick={() => setNavOpen(!navOpen)}
             >
               <Menu />
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="custom"
               type="button"
               className="crumb-button"
               onClick={() =>
@@ -1423,7 +1449,7 @@ function Workbench({
               }
             >
               {pageName}
-            </button>
+            </Button>
             {page === "extension" && remoteNode && (
               <span className="nav-node-badge">{remoteNode.name}</span>
             )}
@@ -1452,7 +1478,8 @@ function Workbench({
                 <CircleDot size={11} aria-hidden="true" /> {t("离线演示")}
               </span>
             )}
-            <button
+            <Button
+              variant="custom"
               className="icon-button"
               type="button"
               disabled={reloading}
@@ -1461,9 +1488,10 @@ function Workbench({
               onClick={() => void reload()}
             >
               <RotateCw className={reloading ? "refresh-active" : ""} />
-            </button>
+            </Button>
             {showRunChrome && (
-              <button
+              <Button
+                variant="custom"
                 className="icon-button"
                 type="button"
                 aria-pressed={inspector}
@@ -1472,7 +1500,7 @@ function Workbench({
                 onClick={() => setInspector(!inspector)}
               >
                 <PanelRight />
-              </button>
+              </Button>
             )}
           </div>
         </header>
@@ -1506,14 +1534,15 @@ function Workbench({
               {error && (
                 <div className="notice error" role="alert">
                   {t(error)}
-                  <button
+                  <Button
+                    variant="custom"
                     type="button"
                     className="icon-button"
                     aria-label={t("关闭提示")}
                     onClick={() => setError("")}
                   >
                     <X />
-                  </button>
+                  </Button>
                 </div>
               )}
               {manifest?.error && (
@@ -1574,9 +1603,9 @@ function Workbench({
                   ) : (
                     <div className="lm-empty">
                       {t("通知中心未启用")}
-                      <button className="lm-btn" onClick={() => go("/plugins")}>
+                      <Button onClick={() => go("/plugins")}>
                         {t("插件管理")}
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </>
@@ -1587,7 +1616,8 @@ function Workbench({
                     <h2>{t("外观")}</h2>
                     <div className="lm-segmented">
                       {(["system", "light", "dark"] as const).map((value) => (
-                        <button
+                        <Button
+                          variant="custom"
                           key={value}
                           data-choice={value}
                           aria-pressed={value === mode}
@@ -1602,15 +1632,13 @@ function Workbench({
                               value
                             ],
                           )}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>
                   <div className="lm-card language-row">
                     <h2>{t("语言")}</h2>
-                    <button className="lm-btn" onClick={changeLanguage}>
-                      {languageLabel}
-                    </button>
+                    <Button onClick={changeLanguage}>{languageLabel}</Button>
                   </div>
                 </section>
               ) : page === "nodes" ? (
@@ -1666,12 +1694,9 @@ function Workbench({
                           {t("当前设备")} · {route.nodeId}
                         </p>
                       </div>
-                      <button
-                        className="lm-btn"
-                        onClick={() => changeNode("local")}
-                      >
+                      <Button onClick={() => changeNode("local")}>
                         {t("返回本机")}
-                      </button>
+                      </Button>
                     </header>
                     {remoteNode?.status === "offline" && (
                       <p className="lm-banner is-warn">
@@ -1688,14 +1713,13 @@ function Workbench({
                             .filter((item) => item.nodeId === route.nodeId)
                             .map(navRow),
                         )}
-                        <button
-                          className="lm-btn"
+                        <Button
                           onClick={() =>
                             go(nodePath("/capabilities", route.nodeId))
                           }
                         >
                           {t("能力目录")}
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </section>
@@ -1703,13 +1727,14 @@ function Workbench({
                   <div className="empty">
                     {t(manifest ? "此页面未启用" : "正在读取插件…")}
                     {manifest && (
-                      <button
+                      <Button
+                        variant="custom"
                         type="button"
                         className="button"
                         onClick={() => go("/plugins")}
                       >
                         {t("打开插件管理")}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )
@@ -1772,20 +1797,22 @@ function Workbench({
                 <div className="empty">
                   <Box />
                   {t("找不到此工具或动作")}
-                  <button
+                  <Button
+                    variant="custom"
                     className="button"
                     type="button"
                     onClick={() => go("/capabilities")}
                   >
                     {t("返回能力目录")}
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <form id="run-action" onSubmit={submit} noValidate>
                   {tool.actions.length > 1 && (
                     <div className="action-tabs" aria-label={t("动作")}>
                       {tool.actions.map((item) => (
-                        <button
+                        <Button
+                          variant="custom"
                           type="button"
                           aria-pressed={action.id === item.id}
                           onClick={() => openTool(tool, item.id)}
@@ -1793,7 +1820,7 @@ function Workbench({
                         >
                           {packTerms(item.name, tool.id)}
                           <Badge value={item.risk} />
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   )}
@@ -1806,13 +1833,14 @@ function Workbench({
                       <p>{packTerms(action.description, tool.id)}</p>
                     </div>
                     {pluginRoute(tool.id) && (
-                      <button
+                      <Button
+                        variant="custom"
                         type="button"
                         className="lm-btn lm-btn-sm"
                         onClick={() => go(pluginRoute(tool.id)!)}
                       >
-                        {t("打开插件页面")} ↗
-                      </button>
+                        {t("打开插件页面")} <ArrowUpRight size={14} />
+                      </Button>
                     )}
                   </div>
                   {composing ? (
@@ -1832,15 +1860,16 @@ function Workbench({
                         contract={composing}
                         localize={(text) => packTerms(text, tool.id)}
                         submit={
-                          <button
+                          <Button
+                            variant="custom"
                             className="primary run-button"
                             type="submit"
                             disabled={!canRun}
                           >
                             <Play size={13} />
                             <span>{submitLabel}</span>
-                            <kbd>{isMac ? "⌘↵" : "Ctrl+Enter"}</kbd>
-                          </button>
+                            <kbd>{isMac ? "Cmd+Enter" : "Ctrl+Enter"}</kbd>
+                          </Button>
                         }
                         draft={draft}
                         dryRun={dryRun}
@@ -1876,7 +1905,8 @@ function Workbench({
           </div>
           {inspector && (
             <>
-              <button
+              <Button
+                variant="custom"
                 type="button"
                 className="inspector-scrim"
                 aria-label={t("关闭检查器")}
@@ -1901,31 +1931,37 @@ function Workbench({
       </div>
       {mobile && !navOpen && (
         <nav className="mobile-tabs" aria-label={t("快捷导航")}>
-          <button
+          <Button
+            variant="custom"
             onClick={() => go(home ?? "/")}
             aria-pressed={location.pathname === home}
           >
             <Home />
             {t("总览")}
-          </button>
+          </Button>
           {bot && (
-            <button onClick={() => go(bot.href)} aria-pressed={navActive(bot)}>
+            <Button
+              variant="custom"
+              onClick={() => go(bot.href)}
+              aria-pressed={navActive(bot)}
+            >
               <Bot />
               {t("对话")}
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            variant="custom"
             onClick={() => go("/inbox")}
             aria-pressed={page === "inbox" || page === "approvals"}
           >
             <Bell />
             {t("收件箱")}
             {approvalRows.length > 0 && " · " + approvalRows.length}
-          </button>
-          <button onClick={() => setNavOpen(true)}>
+          </Button>
+          <Button variant="custom" onClick={() => setNavOpen(true)}>
             <Menu />
             {t("更多")}
-          </button>
+          </Button>
         </nav>
       )}
       {palette && (
@@ -1955,23 +1991,23 @@ function Workbench({
         >
           {t(toast.message)}
           {toast.undo && (
-            <button
-              className="lm-btn"
+            <Button
               onClick={() => {
                 setToast(undefined);
                 toast.undo?.();
               }}
             >
               {t("撤销")}
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            variant="custom"
             className="icon-button"
             aria-label={t("关闭")}
             onClick={() => setToast(undefined)}
           >
             <X />
-          </button>
+          </Button>
         </div>
       )}
     </div>

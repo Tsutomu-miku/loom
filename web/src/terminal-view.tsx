@@ -1,3 +1,4 @@
+import { Button } from "./ui/controls";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -194,15 +195,17 @@ export default function TerminalView({
           ))}
         </select>
         {active ? (
-          <button
+          <Button
+            variant="custom"
             className="button"
             type="button"
             onClick={() => disconnect.current?.()}
           >
             {t("断开终端")}
-          </button>
+          </Button>
         ) : (
-          <button
+          <Button
+            variant="custom"
             type="button"
             className="primary"
             disabled={!target}
@@ -214,16 +217,17 @@ export default function TerminalView({
             }}
           >
             {t("连接终端")}
-          </button>
+          </Button>
         )}
-        <button
+        <Button
+          variant="custom"
           type="button"
           className="button"
           disabled={active}
           onClick={() => setRevision(revision + 1)}
         >
           {t("刷新设备")}
-        </button>
+        </Button>
         <span className="secondary" role="status">
           {typeof status === "number" ? `${t("退出码")} ${status}` : t(status)}
         </span>

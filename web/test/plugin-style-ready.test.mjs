@@ -57,7 +57,10 @@ test(
       );
       await writeFile(
         join(source, dir, ui.entry),
-        `export function mount(node) {
+        `export function mount(node,sdk) {
+      node.dataset.themeAtMount=sdk.theme;
+      node.dataset.managed=String(sdk.stylesManaged);
+      const off=sdk.onThemeChange(value=>node.dataset.observed=value);
       const target = "${kind}" === "shadow" ? node.attachShadow({ mode: "open" }) : node;
       if (["legacy","shadow"].includes("${kind}")) {
         const link = document.createElement("link");
@@ -68,7 +71,7 @@ test(
       const child = document.createElement("p");
       child.className = "fixture-probe";
       child.textContent = "${id}";
-      target.append(child);
+      target.append(child);return off;
     }`,
       );
       plugins.push({ id, source, enabled: true });
@@ -117,7 +120,10 @@ test(
     browser = await chromium.launch({
       args: ["--disable-gpu", "--no-proxy-server"],
     });
-    const page = await browser.newPage();
+    const page = await browser.newPage({
+      colorScheme: "dark",
+      viewport: { width: 1440, height: 900 },
+    });
     page.setDefaultTimeout(8000);
     await page.addInitScript((admin) => {
       sessionStorage.setItem("nas-hub:token", admin);
@@ -205,6 +211,26 @@ test(
       });
       assert.equal((await contract(panel)).opacity, "1");
       if (id === "styled-page") {
+        assert.equal(await panel.getAttribute("data-managed"), "true");
+        assert.equal(await panel.getAttribute("data-theme-at-mount"), "dark");
+        const before = await panel.elementHandle();
+        await page.emulateMedia({ colorScheme: "light" });
+        await page.waitForSelector(
+          '.plugin-mount[data-plugin-theme="light"][data-observed="light"]',
+        );
+        assert.ok(await before.evaluate((el) => el.isConnected));
+        assert.equal(
+          await panel
+            .locator(".fixture-probe")
+            .evaluate((el) =>
+              getComputedStyle(el).getPropertyValue("--foreground").trim(),
+            ),
+          await page.evaluate(() =>
+            getComputedStyle(document.documentElement)
+              .getPropertyValue("--text-primary")
+              .trim(),
+          ),
+        );
         const catalog = page.locator('aside a[href="/capabilities"]');
         const collapsed = catalog
           .locator("xpath=ancestor::nav")
@@ -229,7 +255,17 @@ test(
       0,
     );
 
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(origin + "/p/styled-page");
+    await page.locator('#content .plugin-mount[data-ready="true"]').waitFor();
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(origin + "/capabilities");
     const reduced = await open("styled-page");
     assert.deepEqual((await contract(reduced)).motion, []);
     await page.evaluate(

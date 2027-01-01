@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import type { UiManifest } from "./api";
 import { english } from "./translations";
 
-export type Locale = "zh-CN" | "en";
+import type { Locale } from "@loom/plugin-sdk";
+export type { Locale } from "@loom/plugin-sdk";
 const localeKey = "nas-hub:locale";
 type Translate = (text: string) => string;
 const LocaleContext = createContext<{

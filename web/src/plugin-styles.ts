@@ -133,16 +133,16 @@ export function syncPluginStyles(
   }
 }
 
-export function preloadPluginStyles(manifest: UiManifest) {
+export function preloadPluginStyles(manifest: UiManifest, nodeId?: string) {
   if (!window.requestIdleCallback) return;
   const idle = window.requestIdleCallback(() => {
     if (document.hidden) return;
     for (const plugin of manifest.plugins) {
       if (!plugin.ui.slots.some((slot) => slot.slot === "sidebar.nav"))
         continue;
-      const { styles } = pluginAssets(plugin);
+      const { styles } = pluginAssets(plugin, nodeId);
       void loadPluginStyles(
-        styles.filter((url) => !sheets.has(url)),
+        styles.filter((url) => !sheets.has(url) && !hints.has(url)),
         true,
       ).catch(() => {});
     }

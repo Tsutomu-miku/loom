@@ -1,4 +1,20 @@
-export type Json = Record<string, unknown>;
+import type {
+  LogEntry,
+  Json,
+  PluginRequest,
+  Run,
+  Risk,
+  RunStatus,
+} from "@loom/plugin-sdk";
+export type {
+  Json,
+  PluginRequest,
+  Run,
+  Risk,
+  RunStatus,
+  LogEntry,
+} from "@loom/plugin-sdk";
+
 export type SlotName =
   | "sidebar.nav"
   | "page"
@@ -93,21 +109,10 @@ export interface UiManifest {
   plugins: (Plugin & { ui: UiContribution })[];
   error?: string;
 }
-export interface PluginRequest {
-  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
-  body?: Json;
-}
+
 export const isRecord = (value: unknown): value is Json =>
   value !== null && typeof value === "object" && !Array.isArray(value);
-export type Risk = "read" | "write" | "confirm";
-export type RunStatus =
-  | "queued"
-  | "running"
-  | "pending_approval"
-  | "succeeded"
-  | "failed"
-  | "timed_out"
-  | "rejected";
+
 export type Kind = "script" | "service" | "adapter";
 export interface ActionSummary {
   id: string;
@@ -159,11 +164,7 @@ export interface Contract extends ActionSummary {
   examples?: { title: string; input: Json }[];
   skills?: { path: string; text: string }[];
 }
-export interface LogEntry {
-  ts: string;
-  stream: "stdout" | "stderr";
-  message: string;
-}
+
 export interface Diagnostic {
   ts: string;
   event: string;
@@ -176,28 +177,7 @@ export interface Diagnostic {
   durationMs?: number;
   contextAgeSeconds?: number;
 }
-export interface Run {
-  node_id?: string;
-  node_name?: string;
-  run_id: string;
-  tool_id: string;
-  action: string;
-  actor: string;
-  dry_run: boolean;
-  risk: Risk;
-  status: RunStatus;
-  created_at: string;
-  started_at: string | null;
-  finished_at: string | null;
-  approved_by: string | null;
-  decided_by: string | null;
-  reason?: string;
-  package_revision?: string;
-  input: Json;
-  result?: { ok: boolean; summary: string; data?: Json; warnings?: string[] };
-  logs?: LogEntry[];
-  log_total?: number;
-}
+
 export interface Session {
   token: string;
   mode: "mock" | "live";

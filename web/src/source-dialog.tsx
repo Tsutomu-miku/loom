@@ -1,3 +1,4 @@
+import { Button, Input } from "./ui/controls";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError, errorMessage } from "./api";
@@ -145,7 +146,7 @@ export function SourceDialog({
             <div className="pack-form">
               <label>
                 {t("GitHub 源码链接或服务器路径")}
-                <input
+                <Input
                   required
                   autoFocus
                   value={input}
@@ -157,7 +158,8 @@ export function SourceDialog({
                 <summary>{t("安装示例")}</summary>
                 <div className="source-examples">
                   {examples.map(([name, value]) => (
-                    <button
+                    <Button
+                      variant="custom"
                       disabled={pending}
                       type="button"
                       className="lm-btn"
@@ -166,7 +168,7 @@ export function SourceDialog({
                       onClick={() => setInput(value)}
                     >
                       {t(name)}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </details>
@@ -180,7 +182,7 @@ export function SourceDialog({
               </p>
               {!!candidates.length && (
                 <label className="source-migrate lm-check">
-                  <input
+                  <Input
                     type="checkbox"
                     checked={migrate}
                     disabled={pending}
@@ -192,7 +194,7 @@ export function SourceDialog({
               <div className="source-items">
                 {preview.items.map((item) => (
                   <label className="source-item lm-check" key={item.subpath}>
-                    <input
+                    <Input
                       type="checkbox"
                       checked={chosen.includes(item.subpath)}
                       disabled={
@@ -258,8 +260,7 @@ export function SourceDialog({
         </div>
         <div className="lm-dialog-foot">
           {preview && (
-            <button
-              className="lm-btn"
+            <Button
               type="button"
               disabled={pending}
               onClick={() => {
@@ -270,18 +271,13 @@ export function SourceDialog({
               }}
             >
               {t("返回")}
-            </button>
+            </Button>
           )}
-          <button
-            className="lm-btn"
-            type="button"
-            disabled={pending}
-            onClick={close}
-          >
+          <Button type="button" disabled={pending} onClick={close}>
             {t("取消")}
-          </button>
-          <button
-            className="lm-btn lm-btn-primary"
+          </Button>
+          <Button
+            variant="primary"
             type="submit"
             disabled={
               pending || (preview ? !chosen.length || !complete : !input.trim())
@@ -292,7 +288,7 @@ export function SourceDialog({
               : preview
                 ? t("安装所选") + " (" + chosen.length + ")"
                 : t("解析来源")}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

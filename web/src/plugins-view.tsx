@@ -1,3 +1,4 @@
+import { Button } from "./ui/controls";
 import { localizePack, useLocale } from "./locale";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -112,7 +113,8 @@ export function PluginsView({
           {deviceSelector}
         </div>
         <div className="lm-actions">
-          <button
+          <Button
+            variant="custom"
             type="button"
             className="lm-btn lm-btn-primary"
             disabled={!!pending}
@@ -122,15 +124,15 @@ export function PluginsView({
             }}
           >
             {t("+ 添加插件")}
-          </button>{" "}
-          <button
-            className="lm-btn lm-btn-sm"
+          </Button>{" "}
+          <Button
+            size="sm"
             type="button"
             disabled={!!pending}
             onClick={() => void change()}
           >
             {t("重新加载插件")}
-          </button>
+          </Button>
         </div>
       </div>
       {error && (
@@ -181,7 +183,8 @@ export function PluginsView({
                     )}
                   </div>
                   <div className="lm-actions plugin-actions">
-                    <button
+                    <Button
+                      variant="custom"
                       aria-pressed={pack.enabled}
                       aria-label={`${t(pack.enabled ? "停用" : "启用")} ${pack.id}`}
                       className="lm-btn lm-btn-sm"
@@ -190,20 +193,20 @@ export function PluginsView({
                       onClick={() => void change("packs", pack)}
                     >
                       {t(pack.enabled ? "停用" : "启用")}
-                    </button>
+                    </Button>
                     {pack.source_type === "git" && (
-                      <button
-                        className="lm-btn lm-btn-sm"
+                      <Button
+                        size="sm"
                         disabled={!!pending}
                         type="button"
                         onClick={() => void manage("update", "packs", pack.id)}
                       >
                         {t("检查并更新")}
-                      </button>
+                      </Button>
                     )}
                     {pack.installed_at && (
-                      <button
-                        className="lm-btn lm-btn-sm"
+                      <Button
+                        size="sm"
                         disabled={!!pending}
                         type="button"
                         onClick={() => {
@@ -212,7 +215,7 @@ export function PluginsView({
                         }}
                       >
                         {t("卸载")}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </article>
@@ -315,7 +318,8 @@ export function PluginsView({
                   <Tag>{t("内置")}</Tag>
                 ) : (
                   <div className="lm-actions plugin-actions">
-                    <button
+                    <Button
+                      variant="custom"
                       aria-pressed={plugin.enabled}
                       aria-label={`${t(plugin.enabled ? "停用" : "启用")} ${plugin.id}`}
                       disabled={
@@ -329,9 +333,10 @@ export function PluginsView({
                       onClick={() => void change("plugins", plugin)}
                     >
                       {t(plugin.enabled ? "停用" : "启用")}
-                    </button>
+                    </Button>
                     {plugin.source_type === "git" && (
-                      <button
+                      <Button
+                        variant="custom"
                         type="button"
                         className="lm-btn lm-btn-sm"
                         disabled={!!pending}
@@ -340,10 +345,11 @@ export function PluginsView({
                         }
                       >
                         {t("检查并更新")}
-                      </button>
+                      </Button>
                     )}
                     {plugin.installed_at && (
-                      <button
+                      <Button
+                        variant="custom"
                         type="button"
                         className="lm-btn lm-btn-sm"
                         disabled={!!pending}
@@ -353,7 +359,7 @@ export function PluginsView({
                         }}
                       >
                         {t("卸载")}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}
@@ -407,7 +413,8 @@ export function PluginsView({
               )}
             </div>
             <div className="lm-dialog-foot">
-              <button
+              <Button
+                variant="custom"
                 type="button"
                 autoFocus
                 className="lm-btn lm-btn-sm"
@@ -415,14 +422,15 @@ export function PluginsView({
                 onClick={() => setRemoval(undefined)}
               >
                 {t("取消")}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="custom"
                 type="submit"
                 className="lm-btn lm-btn-destructive"
                 disabled={!!pending}
               >
                 {t("卸载")}
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>

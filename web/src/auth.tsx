@@ -1,3 +1,4 @@
+import { Button, Input } from "./ui/controls";
 import { useLocale } from "./locale";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -78,7 +79,7 @@ export function AuthGate({
         <h1>{t("登录工作台")}</h1>
         <p className="secondary">{t("输入管理员 Token 打开控制台。")}</p>
         <label htmlFor="admin-token">{t("管理员 Token")}</label>
-        <input
+        <Input
           autoFocus
           required
           id="admin-token"
@@ -92,13 +93,14 @@ export function AuthGate({
             {t(error)}
           </p>
         )}
-        <button
+        <Button
+          variant="custom"
           className="primary"
           type="submit"
           disabled={loading || !token.trim()}
         >
           {t(loading ? "正在验证…" : "登录")} <ArrowRight size={14} />
-        </button>
+        </Button>
       </form>
     </main>
   );

@@ -1,3 +1,4 @@
+import { Button, Input } from "./ui/controls";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { Api, Device, ProvisionedDevice } from "./api";
@@ -132,12 +133,9 @@ export function Devices({
           <h1 className="lm-title">{t("设备管理")}</h1>
           <p className="lm-subtitle">{t("查看本机与已登记的远程设备。")}</p>
         </div>
-        <button
-          className="lm-btn lm-btn-primary"
-          onClick={() => open({ kind: "create" })}
-        >
+        <Button variant="primary" onClick={() => open({ kind: "create" })}>
           {t("+ 添加设备")}
-        </button>
+        </Button>
       </header>
       {error && !change && (
         <p className="lm-banner is-error" role="alert">
@@ -198,32 +196,32 @@ export function Devices({
                 <td>
                   {node.kind === "remote" ? (
                     <div className="lm-actions">
-                      <button
-                        className="lm-btn lm-btn-sm"
+                      <Button
+                        size="sm"
                         onClick={() => view(node.id)}
                         disabled={node.status !== "online"}
                       >
                         {t("管理插件")}
-                      </button>
-                      <button
-                        className="lm-btn lm-btn-sm"
+                      </Button>
+                      <Button
+                        size="sm"
                         onClick={() => capabilities(node.id)}
                         disabled={node.status !== "online"}
                       >
                         {t("查看能力")}
-                      </button>
-                      <button
-                        className="lm-btn lm-btn-sm"
+                      </Button>
+                      <Button
+                        size="sm"
                         onClick={() => open({ kind: "rotate", node })}
                       >
                         {t("轮换令牌")}
-                      </button>
-                      <button
-                        className="lm-btn lm-btn-sm"
+                      </Button>
+                      <Button
+                        size="sm"
                         onClick={() => open({ kind: "remove", node })}
                       >
                         {t("删除设备")}
-                      </button>
+                      </Button>
                     </div>
                   ) : (
                     <Tag>{t("内置")}</Tag>
@@ -248,7 +246,7 @@ export function Devices({
                 <>
                   <label className="lm-field">
                     <span className="lm-label">{t("设备 ID")}</span>
-                    <input
+                    <Input
                       autoFocus
                       className="lm-input"
                       name="id"
@@ -260,7 +258,7 @@ export function Devices({
                   </label>
                   <label className="lm-field">
                     <span className="lm-label">{t("设备名称")}</span>
-                    <input
+                    <Input
                       className="lm-input"
                       name="name"
                       required
@@ -269,7 +267,7 @@ export function Devices({
                   </label>
                   <label className="lm-field">
                     <span className="lm-label">{t("标签（逗号分隔）")}</span>
-                    <input
+                    <Input
                       className="lm-input"
                       name="tags"
                       placeholder="nas, home"
@@ -291,17 +289,18 @@ export function Devices({
               )}
             </div>
             <footer className="lm-dialog-foot">
-              <button
+              <Button
+                variant="custom"
                 type="button"
                 className="lm-btn"
                 onClick={close}
                 disabled={busy}
               >
                 {t("取消")}
-              </button>
-              <button className="lm-btn lm-btn-primary" disabled={busy}>
+              </Button>
+              <Button variant="primary" disabled={busy}>
                 {busy ? t("处理中…") : title}
-              </button>
+              </Button>
             </footer>
           </form>
         </Modal>
@@ -321,7 +320,7 @@ export function Devices({
             </p>
             <label className="lm-field">
               <span className="lm-label">{t("一次性显示的令牌")}</span>
-              <input
+              <Input
                 className="lm-input mono"
                 type={visible ? "text" : "password"}
                 value={receipt.token}
@@ -330,15 +329,12 @@ export function Devices({
               />
             </label>
             <div className="lm-actions">
-              <button className="lm-btn" onClick={() => setVisible(!visible)}>
+              <Button onClick={() => setVisible(!visible)}>
                 {t(visible ? "隐藏令牌" : "显示令牌")}
-              </button>
-              <button
-                className="lm-btn"
-                onClick={() => void copyValue(receipt.token)}
-              >
+              </Button>
+              <Button onClick={() => void copyValue(receipt.token)}>
                 {t("复制令牌")}
-              </button>
+              </Button>
             </div>
             <label className="lm-field">
               <span className="lm-label">{t("启动命令")}</span>
@@ -354,12 +350,12 @@ export function Devices({
             </p>
           </div>
           <footer className="lm-dialog-foot">
-            <button className="lm-btn" onClick={() => void copyValue(command)}>
+            <Button onClick={() => void copyValue(command)}>
               {t("复制启动命令")}
-            </button>
-            <button className="lm-btn lm-btn-primary" onClick={closeReceipt}>
+            </Button>
+            <Button variant="primary" onClick={closeReceipt}>
               {t("关闭")}
-            </button>
+            </Button>
           </footer>
         </Modal>
       )}

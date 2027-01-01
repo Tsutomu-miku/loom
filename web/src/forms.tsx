@@ -1,3 +1,4 @@
+import { Button, Input } from "./ui/controls";
 import { useLocale } from "./locale";
 import { ChevronDown } from "lucide-react";
 import { isRecord } from "./api";
@@ -125,7 +126,8 @@ export function Switch({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <button
+    <Button
+      variant="custom"
       className="switch"
       type="button"
       role="switch"
@@ -135,7 +137,7 @@ export function Switch({
     >
       <span className="switch-track" aria-hidden="true" />
       <span>{label}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -206,14 +208,15 @@ export function SchemaForm({
                     aria-label={label}
                   >
                     {choice.map((item, index) => (
-                      <button
+                      <Button
+                        variant="custom"
                         key={index}
                         type="button"
                         aria-pressed={stringValue === String(index)}
                         onClick={() => onChange(key, String(index))}
                       >
                         {String(item)}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 ) : choice ? (
@@ -236,7 +239,7 @@ export function SchemaForm({
                     spellCheck={false}
                   />
                 ) : (
-                  <input
+                  <Input
                     {...attributes}
                     autoComplete="off"
                     className="mono"
@@ -290,13 +293,14 @@ export function SchemaForm({
           <span className="field-label">{t("预设")}</span>
           <div className="segment" role="group" aria-label={t("参数预设")}>
             {contract.examples.map((example, index) => (
-              <button
+              <Button
+                variant="custom"
                 type="button"
                 key={index}
                 onClick={() => onPreset(example.input)}
               >
                 {localize(example.title)}
-              </button>
+              </Button>
             ))}
           </div>
         </div>

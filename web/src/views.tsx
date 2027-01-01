@@ -1,3 +1,4 @@
+import { Button, Input } from "./ui/controls";
 import { DiagnosticsPanel } from "./diagnostics";
 import { newerRun, reconcileRunRows } from "./run-rows";
 import type { Device } from "./api";
@@ -114,7 +115,7 @@ export function Catalog({
         )}
         <label className="search-box">
           <Search size={14} />
-          <input
+          <Input
             aria-label={t("搜索能力")}
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
@@ -123,14 +124,15 @@ export function Catalog({
         </label>
         <div className="segment" aria-label={t("工具类型")} role="group">
           {(["", ...kinds] as const).map((value) => (
-            <button
+            <Button
+              variant="custom"
               type="button"
               key={value}
               aria-pressed={kind === value}
               onClick={() => setKind(value)}
             >
               {t(value ? kindNames[value] : "全部类型")}
-            </button>
+            </Button>
           ))}
         </div>
         <select
@@ -145,9 +147,14 @@ export function Catalog({
         </select>
       </div>
       {unconfigured && !!tools.length && (
-        <button className="button" type="button" onClick={onManage}>
+        <Button
+          variant="custom"
+          className="button"
+          type="button"
+          onClick={onManage}
+        >
           {t("前往插件管理启用插件包")}
-        </button>
+        </Button>
       )}
       {tools.length ? (
         <ul className="records" aria-label={t("已安装能力")}>
@@ -159,7 +166,8 @@ export function Catalog({
                 key={`${tool.node_id ?? "local"}/${tool.id}`}
                 className="catalog-row"
               >
-                <button
+                <Button
+                  variant="custom"
                   className="record-main"
                   type="button"
                   disabled={!tool.actions.length}
@@ -170,7 +178,7 @@ export function Catalog({
                     <strong>{localize(tool.name, tool.id)}</strong>
                     <span className="muted mono">{tool.id}</span>
                   </span>
-                </button>
+                </Button>
                 <div className="record-meta">
                   {tool.kind && <Tag>{t(kindNames[tool.kind])}</Tag>}
                   {(nodes.length > 1 ||
@@ -189,24 +197,26 @@ export function Catalog({
                     ))}
                   </span>
                   {hasPluginPage(tool) && (
-                    <button
+                    <Button
+                      variant="custom"
                       type="button"
                       className="lm-btn lm-btn-sm"
                       onClick={() => onOpenPlugin(tool)}
                     >
-                      {t("打开插件页面")} ↗
-                    </button>
+                      {t("打开插件页面")} <ExternalLink size={14} />
+                    </Button>
                   )}
                   {tool.status === "loaded" &&
                     !!tool.actions.length &&
                     !!tool.skills?.length && (
-                      <button
+                      <Button
+                        variant="custom"
                         type="button"
                         className="lm-btn lm-btn-sm"
                         onClick={() => onSkills(tool)}
                       >
                         {t("能力说明书")} · {tool.skills.length}
-                      </button>
+                      </Button>
                     )}
                   {url && (
                     <a
@@ -228,14 +238,15 @@ export function Catalog({
                 {!!tool.actions.length && (
                   <div className="catalog-actions">
                     {tool.actions.map((action) => (
-                      <button
+                      <Button
+                        variant="custom"
                         type="button"
                         className="button"
                         key={action.id}
                         onClick={() => onOpen(tool, action.id)}
                       >
                         {localize(action.name, tool.id)}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 )}
@@ -255,9 +266,14 @@ export function Catalog({
           <Box />
           {t(unconfigured ? "当前没有启用的工具" : "没有符合条件的工具")}
           {unconfigured && (
-            <button className="button" type="button" onClick={onManage}>
+            <Button
+              variant="custom"
+              className="button"
+              type="button"
+              onClick={onManage}
+            >
               {t("前往插件管理启用插件包")}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -395,7 +411,8 @@ export function Runs({
           )}
         </select>
         <div className="pagination">
-          <button
+          <Button
+            variant="custom"
             className="icon-button"
             type="button"
             title={t("上一页")}
@@ -404,8 +421,9 @@ export function Runs({
             onClick={() => setOffset(offset - pageSize)}
           >
             <ChevronLeft />
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="custom"
             className="icon-button"
             type="button"
             title={t("下一页")}
@@ -414,7 +432,7 @@ export function Runs({
             onClick={() => setOffset(offset + pageSize)}
           >
             <ChevronRight />
-          </button>
+          </Button>
         </div>
       </div>
       {error && (
@@ -428,7 +446,8 @@ export function Runs({
         <ul className="records" aria-label={t("运行记录")}>
           {runs.map((run) => (
             <li key={run.run_id}>
-              <button
+              <Button
+                variant="custom"
                 type="button"
                 className="run-row"
                 aria-pressed={run.run_id === selected}
@@ -452,7 +471,7 @@ export function Runs({
                     {since(run.created_at, locale)}
                   </span>
                 </span>
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -502,7 +521,8 @@ export function Approvals({
           <ul className="records" aria-label={t("待审批的运行")}>
             {runs.map((run) => (
               <li key={run.run_id}>
-                <button
+                <Button
+                  variant="custom"
                   type="button"
                   className="approval-row"
                   aria-pressed={pending?.run_id === run.run_id}
@@ -514,7 +534,7 @@ export function Approvals({
                     <Tag>{device(run)}</Tag>
                     <span>{since(run.created_at, locale)}</span>
                   </span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -550,22 +570,24 @@ export function Approvals({
                 <JsonView data={pending.input} />
               </div>
               <footer>
-                <button
+                <Button
+                  variant="custom"
                   className="button"
                   type="button"
                   disabled={busy}
                   onClick={() => onDecide(pending, "reject")}
                 >
                   {t("拒绝")}
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="custom"
                   className="primary"
                   type="button"
                   disabled={busy}
                   onClick={() => onDecide(pending, "approve")}
                 >
                   {t("批准并执行")}
-                </button>
+                </Button>
               </footer>
             </section>
           ) : (

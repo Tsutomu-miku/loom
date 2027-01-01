@@ -1,3 +1,4 @@
+import { Button, Input } from "./ui/controls";
 import { useEffect, useState } from "react";
 import {
   Inbox,
@@ -200,7 +201,7 @@ export function Overview({
           </svg>
           <div>
             <Sparkles size={22} />
-            <input
+            <Input
               name="message"
               maxLength={16000}
               required
@@ -216,21 +217,27 @@ export function Overview({
             ].map((pair) => {
               const [Icon, label] = pair as [typeof Activity, string];
               return (
-                <button type="button" key={label} onClick={() => open(label)}>
+                <Button
+                  variant="custom"
+                  type="button"
+                  key={label}
+                  onClick={() => open(label)}
+                >
                   <Icon size={14} />
                   {label}
-                </button>
+                </Button>
               );
             })}
-            <button type="submit" aria-label={t("开始对话")}>
+            <Button variant="custom" type="submit" aria-label={t("开始对话")}>
               <ArrowUp size={20} />
-            </button>
+            </Button>
           </div>
           {error && <p role="alert">{t("无法保存草稿，请打开对话。")}</p>}
         </form>
       )}
       <div className="overview-grid">
-        <button
+        <Button
+          variant="custom"
           className={"overview-tile" + (count ? " attention" : "")}
           onClick={() => go("/approvals")}
         >
@@ -243,9 +250,13 @@ export function Overview({
           <small>
             {first || tr("当前没有待审批事项", "Nothing awaiting approval")}
           </small>
-        </button>
+        </Button>
         {notifications && (
-          <button className="overview-tile" onClick={() => go("/inbox")}>
+          <Button
+            variant="custom"
+            className="overview-tile"
+            onClick={() => go("/inbox")}
+          >
             <span>
               <Inbox />
               {t("收件箱")}
@@ -269,10 +280,14 @@ export function Overview({
                 {r.title}
               </small>
             ))}
-          </button>
+          </Button>
         )}
         {dashboard && (
-          <button className="overview-tile" onClick={() => go(dashboard)}>
+          <Button
+            variant="custom"
+            className="overview-tile"
+            onClick={() => go(dashboard)}
+          >
             <span>
               <Activity />
               {tr("主机健康", "Host health")}
@@ -310,7 +325,7 @@ export function Overview({
                   ? tr("RAID 降级", "RAID degraded")
                   : tr("RAID 未检测到降级", "No RAID degradation detected")}
             </small>
-          </button>
+          </Button>
         )}
         <section className="overview-tile">
           <span>
@@ -324,7 +339,8 @@ export function Overview({
             </em>
           </strong>
           {nodes.map((n) => (
-            <button
+            <Button
+              variant="custom"
               className="node-link"
               key={n.id}
               onClick={() => go(n.kind === "remote" ? "/n/" + n.id : "/nodes")}
@@ -338,7 +354,7 @@ export function Overview({
                     ? t("在线")
                     : n.latencyMs + " ms"}
               </small>
-            </button>
+            </Button>
           ))}
         </section>
       </div>
@@ -371,9 +387,13 @@ export function Overview({
                   {content}
                 </a>
               ) : (
-                <button key={item.href} onClick={() => go(item.href)}>
+                <Button
+                  variant="custom"
+                  key={item.href}
+                  onClick={() => go(item.href)}
+                >
                   {content}
-                </button>
+                </Button>
               );
             })}
           </div>
