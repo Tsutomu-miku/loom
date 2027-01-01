@@ -26,7 +26,7 @@
   --radius-xl: var(--radius-dialog);
   --control-h: 34px;
   --control-h-sm: 28px;
-  --destructive: #ba2027;
+  --destructive-fill: #ba2027;
   --glass: color-mix(in srgb, var(--bg-elevated) 80%, transparent);
 
   --lm-page-max-width: initial;
@@ -201,4 +201,28 @@
     --control-h: 44px;
     --control-h-sm: 44px;
   }
+}
+
+/* shadcn semantic aliases follow the active Loom palette. */
+:root,
+[data-theme] {
+  --background: var(--bg-surface);
+  --foreground: var(--text-primary);
+  --card: var(--bg-elevated);
+  --card-foreground: var(--foreground);
+  --popover: var(--bg-elevated);
+  --popover-foreground: var(--foreground);
+  --primary: var(--brand-primary);
+  --primary-foreground: var(--btn-primary-fg);
+  --secondary: var(--bg-hover);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--bg-selected);
+  --muted-foreground: var(--text-secondary);
+  --accent: var(--brand-soft);
+  --accent-foreground: var(--brand-fg);
+  --border: var(--border-subtle);
+  --input: var(--border-strong);
+  --ring: var(--brand-primary);
+  --destructive: var(--status-danger-fg);
+  --radius: var(--radius-control);
 }

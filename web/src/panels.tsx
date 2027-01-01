@@ -1,3 +1,4 @@
+import { Button } from "./ui/controls";
 import { useLocale } from "./locale";
 import {
   Braces,
@@ -138,7 +139,8 @@ export function ResultJson({ result }: { result: unknown }) {
   return (
     <>
       <div className="lm-actions">
-        <button
+        <Button
+          variant="custom"
           type="button"
           className="lm-btn lm-btn-sm"
           onClick={() =>
@@ -148,7 +150,7 @@ export function ResultJson({ result }: { result: unknown }) {
           }
         >
           {t("复制 JSON")}
-        </button>
+        </Button>
         <span role="status">{copied}</span>
       </div>
       <JsonView data={result} />
@@ -270,20 +272,22 @@ export function ResultView({
             </select>
           )}
           <div className="segment" aria-label={t("结果格式")} role="group">
-            <button
+            <Button
+              variant="custom"
               type="button"
               aria-pressed={output === "table"}
               onClick={() => setOutput("table")}
             >
               {t("表格")}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="custom"
               type="button"
               aria-pressed={output === "json"}
               onClick={() => setOutput("json")}
             >
               JSON
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -378,7 +382,8 @@ export function Inspector({
     <aside className="inspector" aria-label={t("检查器")}>
       <div className="inspector-top">
         <strong>{t("检查器")}</strong>
-        <button
+        <Button
+          variant="custom"
           className="icon-button"
           type="button"
           title={t("隐藏检查器")}
@@ -386,7 +391,7 @@ export function Inspector({
           onClick={onClose}
         >
           <PanelRightClose />
-        </button>
+        </Button>
       </div>
       <section>
         <h2>{t("运行元数据")}</h2>
@@ -399,7 +404,8 @@ export function Inspector({
             <dt>Run ID</dt>
             <dd className="copy-row">
               <code title={run.run_id}>{run.run_id}</code>
-              <button
+              <Button
+                variant="custom"
                 className="icon-button tight"
                 type="button"
                 title={t("复制 Run ID")}
@@ -407,7 +413,7 @@ export function Inspector({
                 onClick={() => void copy(run.run_id)}
               >
                 <Copy />
-              </button>
+              </Button>
             </dd>
             <dt>{t("发起者")}</dt>
             <dd className="mono">{run.actor}</dd>
@@ -455,7 +461,8 @@ export function Inspector({
         <section>
           <div className="inspector-tools">
             <h2>{t("CLI / MCP 对等调用")}</h2>
-            <button
+            <Button
+              variant="custom"
               className="icon-button tight"
               aria-label={t("复制调用命令")}
               title={t("复制调用命令")}
@@ -463,23 +470,25 @@ export function Inspector({
               onClick={() => void copy(command)}
             >
               <Copy />
-            </button>
+            </Button>
           </div>
           <div className="segment" aria-label={t("调用方式")} role="group">
-            <button
+            <Button
+              variant="custom"
               type="button"
               aria-pressed={parity === "cli"}
               onClick={() => setParity("cli")}
             >
               CLI
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="custom"
               type="button"
               aria-pressed={parity === "mcp"}
               onClick={() => setParity("mcp")}
             >
               MCP
-            </button>
+            </Button>
           </div>
           <pre className="command mono">{command}</pre>
         </section>
@@ -546,7 +555,8 @@ export function LogDrawer({
             aria-label={t("日志流筛选")}
           >
             {(["all", "stdout", "stderr"] as const).map((name) => (
-              <button
+              <Button
+                variant="custom"
                 type="button"
                 key={name}
                 aria-pressed={stream === name}
@@ -554,7 +564,7 @@ export function LogDrawer({
                 onClick={() => setStream(name)}
               >
                 {name === "all" ? t("全部") : name}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -565,7 +575,8 @@ export function LogDrawer({
               ? `${filtered.length} ${filtered.length === 1 ? "line" : "lines"}`
               : `${filtered.length} 行`}
           </span>
-          <button
+          <Button
+            variant="custom"
             className="terminal-option"
             type="button"
             aria-pressed={scroll}
@@ -573,8 +584,9 @@ export function LogDrawer({
             title={t("自动滚动")}
           >
             {t("自动")}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="custom"
             className="icon-button tight"
             type="button"
             title={t("复制日志")}
@@ -593,8 +605,9 @@ export function LogDrawer({
             }
           >
             <Copy />
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="custom"
             className="icon-button tight"
             type="button"
             title={t(size === "expanded" ? "恢复高度" : "展开日志")}
@@ -602,8 +615,9 @@ export function LogDrawer({
             onClick={() => setSize(size === "expanded" ? "normal" : "expanded")}
           >
             {size === "expanded" ? <Minimize2 /> : <Maximize2 />}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="custom"
             className="icon-button tight terminal-collapse"
             type="button"
             title={t(size === "collapsed" ? "显示日志" : "折叠日志")}
@@ -614,7 +628,7 @@ export function LogDrawer({
             }
           >
             <ChevronDown />
-          </button>
+          </Button>
         </div>
       </div>
       {size !== "collapsed" && (

@@ -1,3 +1,4 @@
+import { Button, Input } from "./ui/controls";
 import { useState, useEffect } from "react";
 import type { Api, Diagnostic } from "./api";
 import { useLocale } from "./locale";
@@ -40,20 +41,21 @@ export function DiagnosticsPanel({ api }: { api: Api }) {
             {t("仅显示本次启动后最近 200 条故障，按发生时间倒序排列。")}
           </p>
           <div className="filter-bar">
-            <input
+            <Input
               type="search"
               value={query}
               aria-label={t("搜索故障记录")}
               placeholder={t("投递编号、运行编号、插件或错误码")}
               onChange={(event) => search(event.target.value)}
             />
-            <button
+            <Button
+              variant="custom"
               type="button"
               className="button"
               onClick={() => refresh((v) => v + 1)}
             >
               {t("刷新记录")}
-            </button>
+            </Button>
           </div>
           {error ? (
             <p role="alert">{t("读取故障记录失败")}</p>
