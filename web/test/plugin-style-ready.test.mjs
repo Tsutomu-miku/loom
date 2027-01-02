@@ -256,13 +256,22 @@ test(
     );
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(origin + "/p/styled-page");
-    await page.locator('#content .plugin-mount[data-ready="true"]').waitFor();
-    assert.ok(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    );
+    for (const colorScheme of ["dark", "light"]) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto(origin + "/p/styled-page");
+      await page
+        .locator(
+          '#content .plugin-mount[data-ready="true"][data-plugin-theme="' +
+            colorScheme +
+            '"] .fixture-probe',
+        )
+        .waitFor();
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(origin + "/capabilities");
